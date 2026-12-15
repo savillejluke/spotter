@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#151515">
+<title>Spotter live board</title>
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<div class="bar">
+  <div class="brand">Spotter<span class="ver" id="ver"></span></div>
+  <div class="grow"></div>
+  <div class="status"><span class="dot" id="dot"></span><span id="status">Connecting</span></div>
+</div>
+<div class="page" id="page"></div>
+<div class="dock" id="dock" style="display:none"><button class="btn" id="btnMe">I am lifting</button></div>
+<script src="vendor/mqtt.min.js"></script>
+<script type="module" src="js/board.js"></script>
+</body>
+</html>

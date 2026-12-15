@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>extract</title></head><body>
+<video id="v" muted playsinline></video>
+<script type="module">
+import { loadPose } from '../js/pose.js';
+const q = new URLSearchParams(location.search);
+const v = document.getElementById('v');
+window.run = async function () {
+  const { pose, delegate } = await loadPose({ model: q.get('model') || 'lite', numPoses: +(q.get('n') || 2), delegate: 'CPU' });
+  v.src = q.get('src');
+  await new Promise((r, j) => { v.onloadeddata = r; v.onerror = () => j(new Error('video error')); });
+  const fps = +(q.get('fps') || 15);
+  const frames = [];
+  const t0 = performance.now();
+  let lastTs = -1;
+  let lastT = -1;
+  await new Promise((done) => {
+    const step = (now, meta) => {
+      const t = meta.mediaTime;
+      if (t - lastT >= 1 / fps - 0.005) {
+        lastT = t;
+        const ts = Math.max(lastTs + 1, Math.round(t * 1000));
+        lastTs = ts;
+        const res = pose.detectForVideo(v, ts);
+        frames.push({ t: +t.toFixed(3), poses: res.landmarks.map((lm, k) => ({ lm: lm.map((p) => [+p.x.toFixed(4), +p.y.toFixed(4), +p.z.toFixed(4), +(p.visibility || 0).toFixed(2)]), w: res.worldLandmarks[k].map((p) => [+p.x.toFixed(4), +p.y.toFixed(4), +p.z.toFixed(4)]) })) });
+      }
+      if (!v.ended) v.requestVideoFrameCallback(step);
+    };
+    v.requestVideoFrameCallback(step);
+    v.onended = () => setTimeout(done, 100);
+    v.play();
+  });
+  return { w: v.videoWidth, h: v.videoHeight, fps, delegate, ms: (performance.now() - t0) / frames.length, frames };
+};
+window.ready = true;
+</script></body></html>

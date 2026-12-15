@@ -1,0 +1,18 @@
+import { chromium } from 'playwright';
+const browser = await chromium.launch({ args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] });
+const ctx = await browser.newContext({ viewport: { width: 412, height: 915 }, permissions: ['camera'] });
+const page = await ctx.newPage();
+page.on('pageerror', (e) => console.log('pageerror', e.message));
+await page.goto('http://localhost:8765/watch.html?fresh=1&room=cam1&delegate=CPU&broker=' + encodeURIComponent('ws://localhost:1884'));
+await page.screenshot({ path: process.argv[2] + '/start.png' });
+await page.click('#btnStart');
+await page.waitForTimeout(7000);
+console.log(await page.evaluate(() => JSON.stringify({ status: document.getElementById('status').textContent, startHidden: document.getElementById('start').style.display, msg: document.getElementById('startMsg').textContent, vw: document.getElementById('video').videoWidth, vh: document.getElementById('video').videoHeight, dot: document.getElementById('dot').className })));
+await page.click('#btnShare');
+await page.waitForTimeout(300);
+await page.screenshot({ path: process.argv[2] + '/share.png' });
+await page.click('.sheet .iconbtn');
+await page.click('#btnSetup');
+await page.waitForTimeout(300);
+await page.screenshot({ path: process.argv[2] + '/setup.png' });
+await browser.close();
