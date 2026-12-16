@@ -45,6 +45,7 @@
 - A cable fly can be counted on the elbow or the shoulder (`alt`), because the 2D elbow angle changes as the arms sweep forward.
 - Calf raises use a new ankle angle (knee, ankle, toe) with an 18 degree threshold, and only count while the knees and hips are still and the hips are bent as on a leg press.
 - Each person has their own day. It moves to the next day in the rotation the first time the page is opened on a new date, if that person logged a set on their last day.
+- GitHub Pages lets a browser keep every file for 10 minutes. After v0.3 went up his phone still showed v0.2. `tools/stamp.mjs` puts `?v=<version>` on the scripts and the stylesheet and writes an import map so the modules they import get it too. The HTML page itself can still be up to 10 minutes old.
 - The board's People tab shows today's sets only. The Feed keeps everything.
 
 ## Verified (Dec 16, headless Chromium, software rendering)
