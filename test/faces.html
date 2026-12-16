@@ -1,0 +1,32 @@
+<!DOCTYPE html><meta charset="utf-8"><video id="v" muted playsinline></video>
+<script type="module">
+import { loadPose } from '../js/pose.js';
+import { loadFaces, faceGeom, describe, drawChip } from '../js/faces.js';
+const q = new URLSearchParams(location.search);
+const v = document.getElementById('v');
+window.run = async (src, k, up) => {
+  const { pose } = window.P || (window.P = await loadPose({ model: 'lite', numPoses: 1, delegate: 'CPU' }));
+  window.backend = await loadFaces();
+  v.src = src; v.loop = false;
+  await v.play();
+  const out = []; let chipUrl = null; let last = -1; let seen = 0; let tried = 0;
+  while (!v.ended) {
+    await new Promise((r) => { v.requestVideoFrameCallback(r); setTimeout(r, 400); });
+    if (v.currentTime - last < 0.25) continue;
+    last = v.currentTime;
+    const res = pose.detectForVideo(v, performance.now());
+    if (!res.landmarks.length) continue;
+    seen++;
+    const lm = res.landmarks[0].map((p) => [p.x, p.y, p.z, p.visibility || 0]);
+    const g = faceGeom(lm, v.videoWidth, v.videoHeight);
+    if (!g) continue;
+    tried++;
+    const d = await describe(v, g);
+    if (!d) continue;
+    out.push({ d, io: Math.round(g.io) });
+    if (!chipUrl) chipUrl = drawChip(v, g).toDataURL('image/jpeg', 0.8);
+  }
+  return { out, chipUrl, seen, tried, backend: window.backend };
+};
+window.ok = true;
+</script>

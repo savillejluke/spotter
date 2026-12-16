@@ -85,3 +85,5 @@ svg.ic { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-wid
 .dock { position: fixed; left: 0; right: 0; bottom: 0; padding: 12px 14px calc(12px + env(safe-area-inset-bottom)); background: linear-gradient(#15151500, #151515 35%); display: flex; justify-content: center; z-index: 20; }
 .dock .btn { width: 100%; max-width: 420px; }
 .tabs { display: flex; gap: 8px; margin: 6px 0 14px; }
+.hint { display: none; position: fixed; left: 14px; right: 14px; top: calc(64px + env(safe-area-inset-top)); z-index: 11; background: #151515E6; border: 1px solid var(--line); border-radius: 14px; padding: 11px 14px; font-size: 14px; text-align: center; pointer-events: none; }
+.sub { color: var(--dim); font-size: 13px; line-height: 1.4; }

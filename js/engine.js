@@ -1,4 +1,4 @@
-export const VERSION = '0.1';
+export const VERSION = '0.2';
 
 export const DEFAULT_MOVES = [
   { key: 'squat', name: 'Squat', joint: 'knee' },
@@ -569,11 +569,24 @@ export class Identity {
     this.sig = new Map();
     this.ghosts = [];
     this.merges = [];
+    this.deny = new Map();
     this.anonN = people.filter((p) => p.anon).length;
   }
   newId() { return 'p' + Math.random().toString(36).slice(2, 8); }
   person(id) { return this.people.find((p) => p.id === id) || null; }
   boundIds() { return new Set(this.bind.values()); }
+  taken(trackId) {
+    const s = this.boundIds();
+    const d = this.deny.get(trackId);
+    if (d) for (const x of d) s.add(x);
+    return s;
+  }
+  ban(trackId, pid) {
+    if (!this.deny.has(trackId)) this.deny.set(trackId, new Set());
+    this.deny.get(trackId).add(pid);
+    if (this.bind.get(trackId) === pid) this.bind.delete(trackId);
+    this.ghosts = this.ghosts.filter((g) => g.pid !== pid);
+  }
   addSample(trackId, s) {
     let g = this.sig.get(trackId);
     if (!g) { g = { shirt: s.shirt.slice(), legs: s.legs ? s.legs.slice() : null, n: 0 }; this.sig.set(trackId, g); }
@@ -613,7 +626,7 @@ export class Identity {
       const g = this.sig.get(track.id);
       if (cur && cur.anon && g && g.n >= 5 && g.n % 5 === 0 && g.checked !== g.n) {
         g.checked = g.n;
-        const better = this.match(g, this.boundIds(), true);
+        const better = this.match(g, this.taken(track.id), true);
         if (better) {
           this.merges.push({ from: cur.id, to: better.id });
           this.bind.set(track.id, better.id);
@@ -622,7 +635,7 @@ export class Identity {
       }
       return cur;
     }
-    const bound = this.boundIds();
+    const bound = this.taken(track.id);
     this.ghosts = this.ghosts.filter((g) => t - g.t < 2.5);
     for (const g of this.ghosts) {
       if (bound.has(g.pid) || !this.person(g.pid)) continue;
@@ -643,7 +656,7 @@ export class Identity {
       }
     }
     this.anonN++;
-    const p = { id: this.newId(), name: 'Lifter ' + this.anonN, desc: '', anon: true, sig: null, weight: null, weightT: 0, byMove: {}, lock: null };
+    const p = { id: this.newId(), name: 'Lifter ' + this.anonN, desc: '', anon: true, sig: null, faces: [], weight: null, weightT: 0, byMove: {}, lock: null };
     this.people.push(p);
     this.bind.set(track.id, p.id);
     return p;
@@ -653,6 +666,7 @@ export class Identity {
     if (pid) this.ghosts.push({ t, pid, box: track.box });
     this.bind.delete(track.id);
     this.sig.delete(track.id);
+    this.deny.delete(track.id);
   }
   assign(trackId, personId) {
     const old = this.bind.get(trackId);

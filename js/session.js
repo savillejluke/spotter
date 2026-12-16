@@ -12,18 +12,21 @@ export function freshData() {
     unit: 'lb',
     people: [],
     sets: [],
+    zones: [],
+    sigDay: '',
     moves: DEFAULT_MOVES.map((m) => ({ ...m })),
     cfg: { ...DEFAULTS, numPoses: 4, model: 'lite', facing: 'environment', maxFps: 20 }
   };
 }
 
-export function loadData(storage) {
+export function loadData(storage, key) {
   try {
-    const raw = storage.getItem(KEY);
+    const raw = storage.getItem(key || KEY);
     if (raw) {
       const d = JSON.parse(raw);
       const base = freshData();
       d.cfg = { ...base.cfg, ...(d.cfg || {}) };
+      d.zones = d.zones || [];
       for (const m of base.moves) if (!d.moves.find((x) => x.key === m.key)) d.moves.push(m);
       return d;
     }
@@ -34,8 +37,9 @@ export function loadData(storage) {
 }
 
 export class Session {
-  constructor(data, storage) {
+  constructor(data, storage, key) {
     this.d = data;
+    this.key = key || KEY;
     this.storage = storage || null;
     this.dirty = true;
     this.seen = new Set();
@@ -44,7 +48,7 @@ export class Session {
     this.d.seq++;
     this.dirty = true;
     if (this.storage) {
-      try { this.storage.setItem(KEY, JSON.stringify(this.d)); } catch (e) { this.storage = null; }
+      try { this.storage.setItem(this.key, JSON.stringify(this.d)); } catch (e) { this.storage = null; }
     }
   }
   person(id) { return this.d.people.find((p) => p.id === id) || null; }
@@ -53,7 +57,7 @@ export class Session {
     return m ? m.name : (key || 'Movement');
   }
   addPerson(name, desc) {
-    const p = { id: rid('p'), name: String(name || '').trim() || 'Lifter', desc: String(desc || ''), anon: false, sig: null, weight: null, weightT: 0, byMove: {}, lock: null };
+    const p = { id: rid('p'), name: String(name || '').trim() || 'Lifter', desc: String(desc || ''), anon: false, sig: null, faces: [], weight: null, weightT: 0, byMove: {}, lock: null };
     this.d.people.push(p);
     this.save();
     return p;
@@ -83,6 +87,7 @@ export class Session {
     if (!from || !to) return;
     for (const s of this.d.sets) if (s.pid === fromId) s.pid = toId;
     if (to.weight == null && from.weight != null) { to.weight = from.weight; to.weightT = from.weightT; }
+    if (from.anon && from.faces && from.faces.length && !(to.faces && to.faces.length)) to.faces = from.faces;
     for (const k of Object.keys(from.byMove)) if (to.byMove[k] == null) to.byMove[k] = from.byMove[k];
     if (from.anon) this.d.people.splice(this.d.people.indexOf(from), 1);
     this.d.sets.sort((a, b) => a.t1 - b.t1);
@@ -100,6 +105,7 @@ export class Session {
       if (v !== null && !(v >= 0 && v < 2000)) return false;
       p.weight = v;
       p.weightT = now;
+      p.weightSrc = cmd.src || '';
       const last = this.lastSet(p.id);
       if (v !== null && last && last.weight == null) { last.weight = v; last.flag = ''; p.byMove[last.move] = v; }
     } else if (cmd.op === 'lock' && p) {
@@ -107,6 +113,7 @@ export class Session {
     } else if (cmd.op === 'person' && p) {
       if (typeof cmd.name === 'string' && cmd.name.trim()) { p.name = cmd.name.trim().slice(0, 40); p.anon = false; }
       if (typeof cmd.desc === 'string') p.desc = cmd.desc.slice(0, 200);
+      if (cmd.forgetFace) p.faces = [];
     } else if (cmd.op === 'addPerson') {
       this.addPerson(String(cmd.name || '').slice(0, 40), String(cmd.desc || '').slice(0, 200));
       return true;

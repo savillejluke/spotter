@@ -4,8 +4,10 @@
 - `js/engine.js`: pure logic, no DOM. `features` (joint angles in 2D and 3D, hand path in the body frame), `RepCounter`, `classify`, `Lifter` (sets), `Tracker` (who is who between frames), `Identity` (names from clothing colors).
 - `js/session.js`: people, sets, weights, commands. Saved in localStorage under `spotter.session.v1`.
 - `js/sync.js`: publishes to every broker in `BROKERS` at once and listens on all of them. Topics `spotter/v1/<room>/state` (retained), `/live` (retained), `/cmd`, `/hello`. A BroadcastChannel carries the same messages between tabs of one browser.
+- `js/zones.js`: weight readers. `StackReader` (which rows of a stack zone move), `stackWeight`, `SnapReader` and `snapClassify` (taught looks of a dumbbell stand).
+- `js/faces.js`: face memory. Loads face-api, crops the head from the pose landmarks, runs detector, landmarks and the recognition net, matches against saved descriptors.
 - `js/watch.js` camera page, `js/board.js` board page, `js/ui.js` shared UI, `js/pose.js` model loader.
-- `vendor/`: MediaPipe tasks-vision 1.4.0 (npm), both pose models (Google storage), mqtt 5.18.0 (npm), qrcode-generator 1 (npm). Comments were stripped with terser, nothing else changed.
+- `vendor/`: MediaPipe tasks-vision 1.4.0 (npm), both pose models (Google storage), mqtt 5.18.0 (npm), qrcode-generator 1 (npm), @vladmandic/face-api 1.7.15 (npm, `face-api.esm.js` and three models in `vendor/face`). Comments were stripped with terser, nothing else changed.
 
 ## Rules
 - No code comments. Reasons go here.
@@ -22,6 +24,28 @@
 - An anonymous lifter is upgraded to a roster name as soon as their clothing colors match one description that nobody else matches.
 - A timer closes open sets when frames stop arriving, so a frozen camera cannot leave a set open forever.
 
+- The weight stack is read from motion, not from the numbers on the plates. The plates that rise are the selected ones, so the lowest row that moves marks the pin. Printed numbers are too small to read from across a room at 1080p.
+- The stack band has to start in the top quarter of the box and may not contain a gap of six still rows. Video noise lower down used to be picked as the pin and gave 110 where the truth was 80.
+- A stack reading is locked until the stack has been still for three seconds. Without the lock it flipped between 80 and 90 inside one set.
+- A reading above 93% of the box is refused, because the whole box changing is what a bump of the camera or a person walking past looks like.
+- Adjustable dumbbells are read from the stand, not from the hand. Every setting leaves a different set of plates behind. The stand is compared with looks taught once per weight (24x24 gray, brightness and contrast removed, best match 0.8 or more and 0.03 ahead of the next label).
+- A stand reading goes to the person whose wrist was last near the box within eight seconds, or to the only person in view. A reading from the second camera waits and goes to the next person who starts a set (stack 30 s, stand 180 s).
+- Faces go through a real face detector before the recognition net. Pose landmarks alone handed it chests and elbows when the face was hidden, and those crops all matched each other.
+- A face match needs a mean distance under 0.5 to a person's three closest saved looks and 0.06 ahead of the next person. On the test clips the same person scored 0.33 to 0.46 across clips and different people 0.59 or more.
+- A face is saved for a person when the user names or corrects that track, or after three looks that agree with each other on a person with no face yet. Later looks are added only if they already match.
+- Three looks that do not match the bound person's saved face unbind the track and bar it from that person. This is for two people in the same clothes.
+- Clothing colors are forgotten each day (`sigDay`). Faces are kept.
+- Face descriptors live in localStorage with the session and are left out of `statePayload`, so they never reach a broker.
+- The camera asks for 1920x1080 so a face across the room is more than a dozen pixels wide.
+
+## Verified (Dec 16, headless Chromium, software rendering)
+- Weight stack on a real clip (triceps pushdown, static camera, `test/stack.mjs` and `test/zone-e2e.mjs`): the moving part read 61% to 66% of the box on every pass, the page gave the lifter 80 lb and held it for 10 reps. The true pin position in that clip is not known, only that the reading matches where the plates split in the picture.
+- Weight stack on drawn frames (`test/zones.mjs`): 67 of 70 plate settings right across stacks of 10 to 20 plates. The three misses were the second heaviest setting, which is refused, not misread. A still stack gives no reading.
+- Dumbbell stand through the real page (`test/stand-e2e.mjs`): box drawn by dragging, three looks taught with the buttons, then the lifter's weight followed the stand 30, docked, 50 on every loop. The stand was drawn onto a real gym clip, it was not a real stand.
+- Second camera (`test/aux-e2e.mjs`): two browser profiles through a local broker. The second camera read 75 lb from the stack clip with two saved lifts and the main camera gave it to the lifter at their first rep.
+- Faces (`test/faces.mjs`, 23 clips): 13 clips gave four or more faces at 12 to 51 pixels between the eyes. Same person across clips 0.33, 0.34, 0.35, 0.46. Closest pair of different people 0.59.
+- Faces through the real page (`test/face-e2e.mjs`): named once, 4 looks saved. After a reload with clothing memory cleared, a different clip of the same man came up under his name. A different man came up as Lifter 1.
+
 ## Verified (Dec 15, headless Chromium, CPU)
 - Camera start through getUserMedia with Chromium's fake camera: 1280x720, 16 fps.
 - 47 real gym clips from the Hugging Face dataset `34data/workout-vids`. 16 sets of two or more reps were logged and 14 had the right movement: curl, hammer curl, bench press, deadlift, lateral raise, pull-up (3 clips), push-up (3), overhead press (3), squat, dip, triceps pushdown. The misses were a dip clip logged as Romanian deadlift and a squat clip logged as bench press.
@@ -34,8 +58,12 @@
 - The three public brokers. This build machine cannot reach them.
 - Incline press, lat pulldown, rows and leg extension. The clips were too short or were mislabeled in testing.
 - More than two people, people crossing in front of each other, and two people in the same clothes.
-- Reading the weight from the picture. v0.1 does not do it. Weight comes from the lifter's phone or a tap on the camera page.
+- Any real weight stack or real adjustable dumbbell stand. Dim plates with no visible lines, a lifter standing between the camera and the stack, and plate-loaded machines are all unknown.
+- The unbind rule for two people in the same clothes. No clip pair exercised it.
+- More than one face in view at once, faces with a hat pulled low, and anyone who never faces the camera.
+- Face memory speed on a phone. It took 250 ms a look on software rendering here.
 
 ## Next
-- Weight from the camera: crop around the hands at the first rep and read the number with a small on-device text model. Needs a real frame from the gym view to tune.
 - Opie's movement list and names go in `DEFAULT_MOVES` in `js/engine.js`.
+- Barbells and plate-loaded machines have no reader yet. Weight for those is set by hand.
+- A stack that is moving could settle curl versus pushdown. The engine called the pushdown clip a curl.
