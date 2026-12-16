@@ -46,6 +46,11 @@
 - Faces (`test/faces.mjs`, 23 clips): 13 clips gave four or more faces at 12 to 51 pixels between the eyes. Same person across clips 0.33, 0.34, 0.35, 0.46. Closest pair of different people 0.59.
 - Faces through the real page (`test/face-e2e.mjs`): named once, 4 looks saved. After a reload with clothing memory cleared, a different clip of the same man came up under his name. A different man came up as Lifter 1.
 
+## Verified on Opie's S24 Ultra (Dec 15, Chrome, through OffHand)
+- GitHub Pages serves v0.2 at `https://savillejluke.github.io/spotter/`.
+- The camera page loads and the status dot reads Online, so at least one of the three public brokers is reachable from his phone.
+- Start camera brings up Chrome's camera permission box. That box does not accept automated taps, so the camera, GPU frame rate and face speed on the phone are still untested.
+
 ## Verified (Dec 15, headless Chromium, CPU)
 - Camera start through getUserMedia with Chromium's fake camera: 1280x720, 16 fps.
 - 47 real gym clips from the Hugging Face dataset `34data/workout-vids`. 16 sets of two or more reps were logged and 14 had the right movement: curl, hammer curl, bench press, deadlift, lateral raise, pull-up (3 clips), push-up (3), overhead press (3), squat, dip, triceps pushdown. The misses were a dip clip logged as Romanian deadlift and a squat clip logged as bench press.
