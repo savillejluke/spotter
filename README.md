@@ -1,4 +1,4 @@
-# Spotter v0.2
+# Spotter v0.3
 
 Live gym set tracker. One phone is the camera. Everyone else opens a link.
 
@@ -14,6 +14,14 @@ Live gym set tracker. One phone is the camera. Everyone else opens a link.
 4. Tap the share button and send the board link, or let people scan the QR code.
 
 Tap a person on the camera page to rename them, fix who they are, set weight or lock a movement. Tap any set on the board to fix reps, weight or movement.
+
+## The workout plan
+
+The five days and their movements are built in: Chest, Back, Shoulders, Arms, Legs. Pick today's workout on the start screen. After that it moves to the next day by itself each time someone trains, per person.
+
+The plan does two jobs. The camera only chooses between that day's four or five movements, and the board shows each person's checklist for the day with sets done out of sets planned. When two movements look the same to a camera (cable curl and triceps pushdown, cable curl and dumbbell curl) it uses the order of the plan and which weight was read: a moving stack means a cable movement, dumbbells out of the stand means a dumbbell movement.
+
+Someone on a different day: tap them on the camera page and pick their workout. Any switches the plan off.
 
 ## Reading the weight
 
@@ -36,6 +44,8 @@ No server, no API key, no build step. Any static HTTPS host works.
 ```
 python3 -m http.server 8765
 node test/zones.mjs
+node test/plan.mjs landmarks_dir -v
+node test/plan-e2e.mjs shot.png
 node test/stack.mjs clip.mp4 x y w h 5
 node test/zone-e2e.mjs shot.png
 node test/stand-e2e.mjs shot.png

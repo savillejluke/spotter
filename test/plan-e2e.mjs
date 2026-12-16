@@ -1,0 +1,36 @@
+import { chromium } from 'playwright';
+const b = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] });
+const ctx = await b.newContext({ viewport: { width: 412, height: 915 }, deviceScaleFactor: 2 });
+const p = await ctx.newPage();
+const board = await ctx.newPage();
+for (const [n, x] of [['watch', p], ['board', board]]) x.on('pageerror', (e) => console.log(n, 'ERR', e.message));
+const room = 'pl' + Date.now();
+await p.goto('http://localhost:8765/watch.html?fresh=1&nofaces=1&delegate=CPU&room=' + room);
+await p.screenshot({ path: process.argv[2].replace('.png', '-start.png') });
+await p.click('#dayPick .bubble:has-text("Arms")');
+console.log('day after tapping Arms on the start screen:', await p.evaluate(() => window.spotter.session.d.day));
+await p.goto('http://localhost:8765/watch.html?src=clips/g_tricep_pushdown_39.webm&loop=1&auto=1&nofaces=1&delegate=CPU&room=' + room);
+await p.waitForFunction('window.spotter && window.spotter.view().length > 0', null, { timeout: 60000 });
+await p.evaluate(() => { const s = window.spotter.session; s.d.zones.push({ id: 'z1', kind: 'stack', name: 'Stack', x: 905 / 1280, y: 440 / 720, w: 121 / 1280, h: 280 / 720, plates: 12, first: 10, step: 10, cal: [], ex: [] }); s.save(); });
+await board.goto('http://localhost:8765/index.html?room=' + room);
+const preload = process.argv[3] === 'curls-done';
+await p.waitForFunction('window.spotter.session.d.people.length > 0', null, { timeout: 30000 });
+if (preload) await p.evaluate(() => { const s = window.spotter.session; const pp = s.d.people[0]; const now = Date.now(); for (const [m, w] of [['cable_curl', 40], ['cable_curl', 40], ['cable_curl', 40], ['db_curl', 25], ['db_curl', 25], ['db_curl', 25]]) s.d.sets.push({ id: 's' + Math.random().toString(36).slice(2, 8), pid: pp.id, move: m, weight: w, reps: 10, t0: now - 60000, t1: now - 50000, flag: '' }); s.save(); });
+await p.bringToFront();
+let chipIdle = null;
+for (let i = 0; i < 6; i++) {
+  await p.waitForTimeout(3000);
+  const chip = await p.evaluate(() => [...document.querySelectorAll('.chip')].map((c) => c.innerText.replace(/\n/g, ' | ')).join(' ; '));
+  if (i === 0) chipIdle = chip;
+  console.log('chip:', chip);
+}
+await p.screenshot({ path: process.argv[2] });
+await p.evaluate(() => document.getElementById('video').pause());
+await p.waitForFunction('window.spotter.session.d.sets.length > 0', null, { timeout: 20000 });
+console.log('sets:', JSON.stringify(await p.evaluate(() => window.spotter.session.d.sets.map((x) => [window.spotter.session.moveName(x.move), x.weight, x.reps]))));
+console.log('chip after the set:', await p.evaluate(() => [...document.querySelectorAll('.chip')].map((c) => c.innerText.replace(/\n/g, ' | ')).join(' ; ')));
+await board.bringToFront();
+await board.waitForTimeout(1500);
+console.log('board:', (await board.evaluate(() => document.getElementById('page').innerText)).replace(/\n+/g, ' | ').slice(0, 400));
+await board.screenshot({ path: process.argv[2].replace('.png', '-board.png') });
+await b.close();

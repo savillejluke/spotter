@@ -1,34 +1,106 @@
-export const VERSION = '0.2';
+export const VERSION = '0.3';
 
 export const DEFAULT_MOVES = [
-  { key: 'squat', name: 'Squat', joint: 'knee' },
-  { key: 'lunge', name: 'Lunge', joint: 'knee' },
-  { key: 'deadlift', name: 'Deadlift', joint: 'hip' },
-  { key: 'rdl', name: 'Romanian deadlift', joint: 'hip' },
-  { key: 'bench', name: 'Bench press', joint: 'elbow' },
-  { key: 'incline', name: 'Incline press', joint: 'elbow' },
-  { key: 'pushup', name: 'Push-up', joint: 'elbow' },
-  { key: 'ohp', name: 'Overhead press', joint: 'elbow' },
-  { key: 'pullup', name: 'Pull-up', joint: 'elbow' },
-  { key: 'pulldown', name: 'Lat pulldown', joint: 'elbow' },
-  { key: 'row', name: 'Row', joint: 'elbow' },
-  { key: 'curl', name: 'Curl', joint: 'elbow' },
-  { key: 'pushdown', name: 'Triceps pushdown', joint: 'elbow' },
-  { key: 'dip', name: 'Dip', joint: 'elbow' },
-  { key: 'legext', name: 'Leg extension', joint: 'knee' },
-  { key: 'triext', name: 'Overhead triceps extension', joint: 'elbow' },
-  { key: 'lateral', name: 'Lateral raise', joint: 'shoulder' },
-  { key: 'front', name: 'Front raise', joint: 'shoulder' }
+  { key: 'incline_db', name: 'Incline dumbbell press', joint: 'elbow', eq: 'db', reach: 'high', raw: ['incline', 'bench', 'ohp', 'pulldown', 'row', 'pushup'] },
+  { key: 'chest_press', name: 'Machine chest press', joint: 'elbow', eq: 'stack', spread: 'small', raw: ['row', 'incline', 'bench', 'pushup', 'dip'] },
+  { key: 'cable_fly', name: 'Cable chest fly', joint: 'shoulder', alt: 'elbow', eq: 'stack', spread: 'big', reach: 'low', raw: ['front', 'lateral', 'row', 'bench', 'incline', 'pushup'] },
+  { key: 'db_lateral', name: 'Dumbbell lateral raise', joint: 'shoulder', eq: 'db', raw: ['lateral', 'front'] },
+  { key: 'cable_crunch', name: 'Cable crunch', joint: 'hip', eq: 'stack', raw: ['crunch'] },
+  { key: 'wide_pulldown', name: 'Wide-grip lat pulldown', joint: 'elbow', eq: 'stack', grip: 'wide', reach: 'high', raw: ['pulldown', 'ohp', 'pullup', 'triext', 'curl', 'row'] },
+  { key: 'close_pulldown', name: 'Close-grip pulldown', joint: 'elbow', eq: 'stack', grip: 'close', reach: 'high', raw: ['pulldown', 'ohp', 'pullup', 'triext', 'curl', 'row'] },
+  { key: 'cable_row', name: 'Seated cable row', joint: 'elbow', eq: 'stack', reach: 'low', raw: ['row', 'pushup', 'incline', 'curl', 'pushdown'] },
+  { key: 'shoulder_press', name: 'Machine shoulder press', joint: 'elbow', eq: 'stack', raw: ['ohp', 'pulldown', 'pullup', 'triext', 'incline'] },
+  { key: 'front_raise', name: 'Cable front raise', joint: 'shoulder', eq: 'stack', raw: ['front', 'lateral'] },
+  { key: 'rear_delt', name: 'Rear delt fly', joint: 'shoulder', eq: 'db', raw: ['reardelt', 'lateral', 'front'] },
+  { key: 'cable_curl', name: 'Cable curl', joint: 'elbow', eq: 'stack', start: 'straight', reach: 'low', raw: ['curl', 'pushdown'] },
+  { key: 'db_curl', name: 'Dumbbell curl', joint: 'elbow', eq: 'db', start: 'straight', reach: 'low', raw: ['curl', 'pushdown'] },
+  { key: 'pushdown', name: 'Triceps pushdown', joint: 'elbow', eq: 'stack', start: 'bent', reach: 'low', raw: ['pushdown', 'curl', 'dip'] },
+  { key: 'oh_triext', name: 'Overhead cable triceps extension', joint: 'elbow', eq: 'stack', reach: 'high', raw: ['triext', 'ohp', 'pulldown'] },
+  { key: 'leg_press', name: 'Leg press', joint: 'knee', eq: 'other', raw: ['legpress', 'squat', 'lunge', 'legext'] },
+  { key: 'leg_ext', name: 'Leg extension', joint: 'knee', eq: 'stack', raw: ['legext', 'hamcurl', 'legpress'] },
+  { key: 'ham_curl', name: 'Standing hamstring curl', joint: 'knee', eq: 'stack', raw: ['hamcurl', 'legext', 'lunge'] },
+  { key: 'calf_press', name: 'Calf raise on leg press', joint: 'ankle', eq: 'other', raw: ['calf'] }
 ];
+
+export const PLAN = [
+  { key: 'chest', name: 'Chest', moves: [['incline_db', 3], ['chest_press', 3], ['cable_fly', 3], ['db_lateral', 3], ['cable_crunch', 3]] },
+  { key: 'back', name: 'Back', moves: [['wide_pulldown', 3], ['close_pulldown', 3], ['cable_row', 3], ['cable_crunch', 3]] },
+  { key: 'shoulders', name: 'Shoulders', moves: [['shoulder_press', 3], ['front_raise', 3], ['rear_delt', 3], ['db_lateral', 3]] },
+  { key: 'arms', name: 'Arms', moves: [['cable_curl', 3], ['db_curl', 3], ['pushdown', 3], ['oh_triext', 3], ['cable_crunch', 3]] },
+  { key: 'legs', name: 'Legs', moves: [['leg_press', 3], ['leg_ext', 3], ['ham_curl', 6], ['calf_press', 3], ['db_lateral', 3]] }
+];
+
+export function planDay(key) { return PLAN.find((d) => d.key === key) || null; }
+export function nextDay(key) {
+  const i = PLAN.findIndex((d) => d.key === key);
+  return i < 0 ? null : PLAN[(i + 1) % PLAN.length].key;
+}
+
+export const RAW_JOINT = {
+  squat: 'knee', lunge: 'knee', deadlift: 'hip', rdl: 'hip', legext: 'knee', legpress: 'knee', hamcurl: 'knee', crunch: 'hip', calf: 'ankle',
+  bench: 'elbow', incline: 'elbow', pushup: 'elbow', ohp: 'elbow', pullup: 'elbow', pulldown: 'elbow', row: 'elbow', curl: 'elbow', pushdown: 'elbow', dip: 'elbow', triext: 'elbow',
+  lateral: 'shoulder', front: 'shoulder', reardelt: 'shoulder'
+};
+
+export function onJoint(m, joint) { return !!m && (m.joint === joint || m.alt === joint); }
+
+export function fits(m, joint, raw) {
+  if (!onJoint(m, joint)) return false;
+  return m.raw ? m.raw.includes(raw) : true;
+}
+
+export const WIDE_GRIP = 1.5;
+export const BIG_SPREAD = 1;
+export const HIGH_REACH = 0.25;
+
+function shapeScore(m, o) {
+  if (!m.raw) return 0.5;
+  const i = m.raw.indexOf(o.raw);
+  if (i < 0) return -3;
+  let s = m.start ? (i === 0 ? 1.75 : 1.25) : (i === 0 ? 2 : 1);
+  const d = o.dbg;
+  if (m.grip === 'wide') s += d.wdMax >= WIDE_GRIP ? 1.5 : -1.5;
+  if (m.grip === 'close') s += d.wdMax < WIDE_GRIP ? 1.5 : -1.5;
+  if (m.spread === 'big') s += d.wdMax - d.wdMin >= BIG_SPREAD ? 2 : -2;
+  if (m.spread === 'small') s += d.wdMax - d.wdMin >= BIG_SPREAD ? -2 : 0.5;
+  if (m.reach === 'high') s += d.wyMax > HIGH_REACH ? 1.5 : -1.5;
+  if (m.reach === 'low') s += d.wyMax > HIGH_REACH ? -1.5 : 1;
+  if (m.start === 'bent') s += d.dir > 0 ? 0.4 : -0.4;
+  if (m.start === 'straight') s += d.dir < 0 ? 0.4 : -0.4;
+  return s;
+}
+
+export function scoreMoves(cands, cur, ctx) {
+  const out = [];
+  cands.forEach((m, idx) => {
+    if (!onJoint(m, cur.joint)) return;
+    let s = 0;
+    for (const o of cur.obs) s += shapeScore(m, o);
+    s /= cur.obs.length || 1;
+    if (ctx) {
+      if (ctx.src === 'stack') s += m.eq === 'stack' ? 2 : (m.eq === 'db' ? -2 : 0);
+      if (ctx.src === 'snap') s += m.eq === 'db' ? 2 : (m.eq === 'stack' ? -1 : 0);
+      if (ctx.next === m.key) s += 1.5;
+      else if (ctx.done && ctx.target && ctx.target[m.key] && (ctx.done[m.key] || 0) >= ctx.target[m.key]) s -= 0.75;
+    }
+    out.push({ key: m.key, s: s - idx * 0.001 });
+  });
+  return out.sort((a, b) => b.s - a.s);
+}
+
+export function pickMove(cands, cur, ctx) {
+  const r = scoreMoves(cands, cur, ctx);
+  return r.length ? r[0].key : null;
+}
 
 export const DEFAULTS = { minReps: 2, restGap: 7, minRepDur: 0.45, maxRepDur: 12 };
 
-const MIN_AMP = { elbow: 40, shoulder: 35, hip: 35, knee: 40 };
+const MIN_AMP = { elbow: 40, shoulder: 35, hip: 35, knee: 40, ankle: 18 };
 const SIDES = [
-  { s: 'L', sh: 11, el: 13, wr: 15, hp: 23, kn: 25, an: 27 },
-  { s: 'R', sh: 12, el: 14, wr: 16, hp: 24, kn: 26, an: 28 }
+  { s: 'L', sh: 11, el: 13, wr: 15, hp: 23, kn: 25, an: 27, ft: 31 },
+  { s: 'R', sh: 12, el: 14, wr: 16, hp: 24, kn: 26, an: 28, ft: 32 }
 ];
-const JOINT_CODE = { elbow: 'e', shoulder: 's', hip: 'h', knee: 'k' };
+const JOINT_CODE = { elbow: 'e', shoulder: 's', hip: 'h', knee: 'k', ankle: 'a' };
 
 function sub(a, b) { return [a[0] - b[0], a[1] - b[1], a[2] - b[2]]; }
 function dot(a, b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
@@ -83,12 +155,16 @@ export function features(pose, aspect) {
   f.hipX = mHp[0];
   f.hipY = mHp[1];
   f.shY = mSh[1];
+  f.wd = norm(sub(w[15], w[16])) / (norm(sub(w[11], w[12])) || 1);
   for (const d of SIDES) {
     const s = d.s;
     f['e' + s] = ang(w[d.sh], w[d.el], w[d.wr]);
     f['s' + s] = ang(w[d.hp], w[d.sh], w[d.el]);
     f['h' + s] = ang(w[d.sh], w[d.hp], w[d.kn]);
     f['k' + s] = ang(w[d.hp], w[d.kn], w[d.an]);
+    f['a' + s] = ang(w[d.kn], w[d.an], w[d.ft]);
+    f['A' + s] = ang2(P(d.kn), P(d.an), P(d.ft));
+    f['va' + s] = Math.min(lm[d.kn][3], lm[d.an][3], lm[d.ft][3]);
     f['E' + s] = ang2(P(d.sh), P(d.el), P(d.wr));
     f['S' + s] = ang2(P(d.hp), P(d.sh), P(d.el));
     f['H' + s] = ang2(P(d.sh), P(d.hp), P(d.kn));
@@ -200,6 +276,11 @@ export function classify(buf, joint, side, rep) {
   const aS = amp('s');
   const aH = amp('h');
   const aK = amp('k');
+  const aA = amp('a');
+  const kMean = Math.min(st.mean('kL'), st.mean('kR'));
+  const hMax = Math.max(st.mx('hL'), st.mx('hR'));
+  const wdMin = st.mn('wd');
+  const wdMax = st.mx('wd');
   const scale = st.mean('scale');
   const tilt = st.mean('tilt');
   const tiltMax = st.mx('tilt');
@@ -228,17 +309,23 @@ export function classify(buf, joint, side, rep) {
     if (f['s' + S] > sMax) { sMax = f['s' + S]; latFar = f['lat' + S]; fwdFar = f['fwd' + S]; }
   }
   const r2 = (x) => +x.toFixed(2);
-  const dbg = { aE: Math.round(aE), aS: Math.round(aS), aH: Math.round(aH), aK: Math.round(aK), tilt: Math.round(tilt), aTilt: Math.round(aTilt), travel: r2(travel), body: r2(bodyAmp), dAl: r2(dAl), dOt: r2(dOt), alMin: r2(alMin), alMax: r2(alMax), wy: r2(wyMean), sMean: Math.round(sMean), hMean: Math.round(hMean), we: r2(weAtFlex), dir: rep.dir };
+  const dbg = { aE: Math.round(aE), aS: Math.round(aS), aH: Math.round(aH), aK: Math.round(aK), tilt: Math.round(tilt), aTilt: Math.round(aTilt), travel: r2(travel), body: r2(bodyAmp), dAl: r2(dAl), dOt: r2(dOt), alMin: r2(alMin), alMax: r2(alMax), wy: r2(wyMean), sMean: Math.round(sMean), hMean: Math.round(hMean), we: r2(weAtFlex), dir: rep.dir, wdMin: r2(wdMin), wdMax: r2(wdMax), hMax: Math.round(hMax), kMean: Math.round(kMean), wyMax: r2(st.mx('wy' + S)) };
   const out = (move) => ({ move, dbg });
   if (travel > 0.9) return out(null);
   if (aTilt > 70) return out(null);
+  if (joint === 'ankle') {
+    if (aA >= MIN_AMP.ankle && aK < 25 && aH < 25 && hMean < 140 && travel < 0.3 && bodyAmp < 0.12) return out('calf');
+    return out(null);
+  }
   if (joint === 'knee' || joint === 'hip') {
-    if (tilt > 60) return out(null);
+    if (aK < 40 && (aH >= 30 || aTilt >= 25) && wyMean > -0.5 && tilt < 80 && aE < MIN_AMP.elbow && st.range('wy' + S) < 0.45) return out('crunch');
+    if (tilt > 60) return out(aK >= 45 && joint === 'knee' ? 'legpress' : null);
     if (aK >= 45 && aH >= 30) {
       if (wkMax > -0.15 && tiltMax > 40 && eMean > 140) return out('deadlift');
+      if (hMax < 145) return out('legpress');
       return out(kneeAsym > 35 ? 'lunge' : 'squat');
     }
-    if (aK >= 45 && aH < 25 && hMean < 140 && bodyAmp < 0.15) return out('legext');
+    if (aK >= 45 && aH < 30 && bodyAmp < 0.15) return out(hMean < 140 ? 'legext' : 'hamcurl');
     if (aH >= MIN_AMP.hip && aTilt >= 25 && aK < 45 && wyMean < -0.5) return out('rdl');
     return out(null);
   }
@@ -260,10 +347,13 @@ export function classify(buf, joint, side, rep) {
       return out(rep.dir > 0 ? 'ohp' : 'pulldown');
     }
     if (bodyAmp > 0.3) return out('dip');
-    return out(weAtFlex > 0.05 || alMax > -0.38 ? 'curl' : 'pushdown');
+    return out(weAtFlex >= 0.16 ? 'curl' : 'pushdown');
   }
   if (joint === 'shoulder') {
-    if (aS >= MIN_AMP.shoulder && aE < MIN_AMP.elbow && alMax < 0.45 && tilt < 45) return out(latFar >= fwdFar ? 'lateral' : 'front');
+    if (aS >= MIN_AMP.shoulder && aE < MIN_AMP.elbow && alMax < 0.45) {
+      if (tilt >= 38) return out('reardelt');
+      return out(latFar >= fwdFar ? 'lateral' : 'front');
+    }
     return out(null);
   }
   return out(null);
@@ -289,12 +379,16 @@ export class Lifter {
     this.cur = null;
     this.chal = null;
     this.lock = null;
+    this.cands = null;
+    this.ctx = null;
     this.debug = [];
   }
+  pool() { return this.cands || this.moves; }
   jointOf(key) {
     const m = this.moves.find((x) => x.key === key);
     return m ? m.joint : null;
   }
+  uses(key, joint) { return onJoint(this.moves.find((x) => x.key === key), joint); }
   update(t, pose, aspect) {
     const events = [];
     const raw = features(pose, aspect);
@@ -336,14 +430,16 @@ export class Lifter {
     const c = classify(this.buf, joint, side, rep);
     let move = c.move;
     if (this.lock) {
-      if (this.jointOf(this.lock) !== joint) return;
+      if (!this.uses(this.lock, joint)) return;
       move = this.lock;
-    } else if (!move || this.jointOf(move) !== joint) {
+    } else if (!move || RAW_JOINT[move] !== joint || !this.pool().some((m) => fits(m, joint, move))) {
       this.debug.push({ t: rep.t1, joint, side, move, dbg: c.dbg, ok: false });
       return;
     }
-    const leg = joint === 'knee' || joint === 'hip';
-    const legSet = this.cur && (this.cur.joint === 'knee' || this.cur.joint === 'hip');
+    const obs = { raw: c.move, dbg: c.dbg };
+    const isLeg = (j) => j === 'knee' || j === 'hip' || j === 'ankle';
+    const leg = isLeg(joint);
+    const legSet = this.cur && isLeg(this.cur.joint);
     if (!leg && legSet && this.lastLeg && rep.t0 < this.lastLeg.t1 + 1.2 && rep.t1 > this.lastLeg.t0) return;
     this.debug.push({ t: rep.t1, joint, side, move, dbg: c.dbg, ok: true });
     if (this.debug.length > 60) this.debug.shift();
@@ -357,14 +453,15 @@ export class Lifter {
     }
     if (leg) {
       this.lastLeg = rep;
-      if (this.chal && this.chal.joint !== 'knee' && this.chal.joint !== 'hip') {
+      if (this.chal && !isLeg(this.chal.joint)) {
         this.chal.reps = this.chal.reps.filter((x) => x < rep.t0);
         if (!this.chal.reps.length) this.chal = null;
       }
     }
     if (this.cur && this.cur.joint !== joint) {
-      if (!this.chal || this.chal.joint !== joint || rep.t1 - this.chal.last > 8) this.chal = { joint, votes: {}, reps: [], t0: rep.t0, last: rep.t1 };
+      if (!this.chal || this.chal.joint !== joint || rep.t1 - this.chal.last > 8) this.chal = { joint, votes: {}, obs: [], reps: [], t0: rep.t0, last: rep.t1 };
       this.chal.reps.push(rep.t1);
+      this.chal.obs.push(obs);
       this.chal.votes[move] = (this.chal.votes[move] || 0) + 1;
       this.chal.last = rep.t1;
       if (this.chal.reps.length < 2) return;
@@ -376,15 +473,20 @@ export class Lifter {
       events.push({ type: 'rep', move: this.curMove(), reps: this.cur.reps.length });
       return;
     }
-    if (!this.cur) { this.cur = { joint, votes: {}, reps: [], t0: rep.t0, last: rep.t1 }; this.chal = null; }
+    if (!this.cur) { this.cur = { joint, votes: {}, obs: [], reps: [], t0: rep.t0, last: rep.t1 }; this.chal = null; }
     this.cur.reps.push(rep.t1);
+    this.cur.obs.push(obs);
     this.cur.votes[move] = (this.cur.votes[move] || 0) + 1;
     this.cur.last = rep.t1;
     events.push({ type: 'rep', move: this.curMove(), reps: this.cur.reps.length });
   }
   curMove() {
     if (!this.cur) return null;
-    if (this.lock && this.jointOf(this.lock) === this.cur.joint) return this.lock;
+    if (this.lock && this.uses(this.lock, this.cur.joint)) return this.lock;
+    if (this.cur.obs.length) {
+      const picked = pickMove(this.pool(), this.cur, this.ctx ? this.ctx(this.cur) : null);
+      if (picked) return picked;
+    }
     let best = null;
     let n = -1;
     for (const k of Object.keys(this.cur.votes)) {

@@ -1,7 +1,7 @@
 # Spotter notes
 
 ## Layout
-- `js/engine.js`: pure logic, no DOM. `features` (joint angles in 2D and 3D, hand path in the body frame), `RepCounter`, `classify`, `Lifter` (sets), `Tracker` (who is who between frames), `Identity` (names from clothing colors).
+- `js/engine.js`: pure logic, no DOM. `DEFAULT_MOVES` is Opie's 19 movements, `PLAN` is his five days in order with the sets for each (hamstring curl is 6 because it is 3 per leg). `classify` names the shape of a rep (`raw`), `scoreMoves` and `pickMove` turn shapes plus context into one of the day's movements. `features` (joint angles in 2D and 3D, hand path in the body frame), `RepCounter`, `classify`, `Lifter` (sets), `Tracker` (who is who between frames), `Identity` (names from clothing colors).
 - `js/session.js`: people, sets, weights, commands. Saved in localStorage under `spotter.session.v1`.
 - `js/sync.js`: publishes to every broker in `BROKERS` at once and listens on all of them. Topics `spotter/v1/<room>/state` (retained), `/live` (retained), `/cmd`, `/hello`. A BroadcastChannel carries the same messages between tabs of one browser.
 - `js/zones.js`: weight readers. `StackReader` (which rows of a stack zone move), `stackWeight`, `SnapReader` and `snapClassify` (taught looks of a dumbbell stand).
@@ -38,6 +38,15 @@
 - Face descriptors live in localStorage with the session and are left out of `statePayload`, so they never reach a broker.
 - The camera asks for 1920x1080 so a face across the room is more than a dozen pixels wide.
 
+- Movement names come from `Workout_Plan_v21.pdf` with the notes in brackets left off.
+- A rep is first given a shape name (`curl`, `pulldown`, `row`, `legext` and so on). Each plan movement lists the shapes it can show up as, most likely first. A rep whose shape fits none of the day's movements is thrown away, which also drops most non-exercise motion.
+- The set's movement is scored again on every rep and at the end from all its reps: shape fit, then grip width (wrists more than 1.5 shoulder widths apart is wide), how far the wrists spread during the rep (a fly spreads by a shoulder width or more, a machine press does not), whether the hands go above the shoulders, plus 2 for the equipment that was read, plus 1.5 for the next movement in the plan and minus 0.75 for one already finished.
+- Cable curl and triceps pushdown are the same arm path to a camera. The first rep's direction does not settle it either, because reaching up for the rope looks like the start of a curl. So for that pair the shape counts for little and plan order decides.
+- A cable fly can be counted on the elbow or the shoulder (`alt`), because the 2D elbow angle changes as the arms sweep forward.
+- Calf raises use a new ankle angle (knee, ankle, toe) with an 18 degree threshold, and only count while the knees and hips are still and the hips are bent as on a leg press.
+- Each person has their own day. It moves to the next day in the rotation the first time the page is opened on a new date, if that person logged a set on their last day.
+- The board's People tab shows today's sets only. The Feed keeps everything.
+
 ## Verified (Dec 16, headless Chromium, software rendering)
 - Weight stack on a real clip (triceps pushdown, static camera, `test/stack.mjs` and `test/zone-e2e.mjs`): the moving part read 61% to 66% of the box on every pass, the page gave the lifter 80 lb and held it for 10 reps. The true pin position in that clip is not known, only that the reading matches where the plates split in the picture.
 - Weight stack on drawn frames (`test/zones.mjs`): 67 of 70 plate settings right across stacks of 10 to 20 plates. The three misses were the second heaviest setting, which is refused, not misread. A still stack gives no reading.
@@ -50,6 +59,16 @@
 - GitHub Pages serves v0.2 at `https://savillejluke.github.io/spotter/`.
 - The camera page loads and the status dot reads Online, so at least one of the three public brokers is reachable from his phone.
 - Start camera brings up Chrome's camera permission box. That box does not accept automated taps, so the camera, GPU frame rate and face speed on the phone are still untested.
+
+## Verified (Dec 16, plan)
+- `test/plan.mjs` on 48 labeled clips with the right day chosen: 35 clips had a rep, 32 got the right movement. Without a day chosen it was 25 of 39. Covered: wide and close grip pulldown, row, pushdown, curl, machine shoulder press, lateral raise, fly (machine, not cable), incline press (barbell, not dumbbell), leg extension. Wide versus close grip was right on all 9 pulldown clips that had a rep.
+- The three misses: a curl clip that starts mid rep was called a pushdown, a pushdown clip was called a cable curl, a leg extension clip was called leg press.
+- Context rules in the same test: curl shape goes to dumbbell curl when the dumbbells are out, to cable curl when the stack moves, and to pushdown once both curls are done.
+- `test/plan-e2e.mjs` in the real page on Arms day with the pushdown clip and a stack zone: chip showed Next: Cable curl 0/3, the set was logged at 80 lb and the board showed the Arms checklist. With no sets logged it was called Cable curl (plan order). With both curls already at 3 of 3 it was called Triceps pushdown.
+
+## Not verified (plan)
+- No test clips exist here for machine chest press, cable crunch, cable front raise, rear delt fly, overhead cable triceps extension, leg press, standing hamstring curl or calf raise. Their rules are written from geometry and have never seen a real rep.
+- Day rotation across real dates.
 
 ## Verified (Dec 15, headless Chromium, CPU)
 - Camera start through getUserMedia with Chromium's fake camera: 1280x720, 16 fps.
@@ -69,6 +88,5 @@
 - Face memory speed on a phone. It took 250 ms a look on software rendering here.
 
 ## Next
-- Opie's movement list and names go in `DEFAULT_MOVES` in `js/engine.js`.
 - Barbells and plate-loaded machines have no reader yet. Weight for those is set by hand.
 - A stack that is moving could settle curl versus pushdown. The engine called the pushdown clip a curl.

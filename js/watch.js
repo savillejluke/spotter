@@ -1,5 +1,5 @@
 import { loadPose } from './pose.js';
-import { Tracker, Lifter, Identity, sampleSignature, VERSION } from './engine.js';
+import { Tracker, Lifter, Identity, sampleSignature, VERSION, PLAN, planDay } from './engine.js';
 import { Session, loadData, freshData } from './session.js';
 import { Sync } from './sync.js';
 import { h, icon, sheet, toast, bubbles, fmtWeight, weightStepper, fmtTime, PALETTE } from './ui.js';
@@ -26,6 +26,7 @@ if (session.d.sigDay !== today) {
   session.d.sigDay = today;
   for (const p of session.d.people) p.sig = null;
 }
+session.rollDay(Date.now());
 session.save();
 
 const tracker = new Tracker();
@@ -95,10 +96,34 @@ function colorFor(pid) {
   return { c: PALETTE[i % PALETTE.length], dash: i >= PALETTE.length };
 }
 
+const candCache = new Map();
+function candsFor(p) {
+  const day = planDay(session.dayFor(p));
+  if (!day) return null;
+  const key = day.key + ':' + session.d.moves.length;
+  if (!candCache.has(key)) {
+    const keys = day.moves.map((m) => m[0]);
+    candCache.set(key, keys.map((k) => session.d.moves.find((m) => m.key === k)).filter(Boolean).concat(session.d.moves.filter((m) => m.custom)));
+  }
+  return candCache.get(key);
+}
+
+function ctxFor(p, cur) {
+  const now = Date.now();
+  const pr = session.progress(p, now);
+  const wall0 = now - (performance.now() / 1000 - cur.t0) * 1000;
+  let src = '';
+  if (p.weightSrc === 'stack' && p.weightT >= wall0 - 4000) src = 'stack';
+  else if (p.weightSrc === 'snap' && now - p.weightT < 1800000) src = 'snap';
+  return { src, next: pr.next, done: pr.done, target: pr.target };
+}
+
 function lifterFor(p) {
   let l = lifters.get(p.id);
-  if (!l) { l = new Lifter(session.d.cfg, session.d.moves); lifters.set(p.id, l); }
+  if (!l) { l = new Lifter(session.d.cfg, session.d.moves); l.ctx = (cur) => { const who = session.person(l.pid); return who ? ctxFor(who, cur) : null; }; lifters.set(p.id, l); }
+  l.pid = p.id;
   l.lock = p.lock || null;
+  l.cands = candsFor(p);
   return l;
 }
 
@@ -169,6 +194,7 @@ function wristDist(v, z, aspect) {
 function applyWeight(p, w, rd) {
   const fresh = p.weight === w && Date.now() - p.weightT < 600000;
   act({ op: 'weight', pid: p.id, v: w, src: rd.kind });
+  if (rd.kind === 'snap' && rd.zid && zstate.get(rd.zid)) zstate.get(rd.zid).holder = p.id;
   if (!fresh) toast(p.name + ' · ' + fmtWeight(w, session.d.unit) + (rd.kind === 'stack' ? ' on the stack' : ' from the stand'));
 }
 
@@ -230,6 +256,11 @@ function readZones(t) {
       st.res = res;
       if (res.changed) {
         st.w = res.label;
+        if (res.label === null && st.holder) {
+          const hp = session.person(st.holder);
+          if (hp && hp.weightSrc === 'snap') hp.weightSrc = '';
+          st.holder = null;
+        }
         if (res.label !== null && res.label !== undefined) { st.sentT = t; emitReading(z, res.label, t); }
       }
     }
@@ -487,14 +518,16 @@ function drawChips() {
     const live = v.l.live();
     const move = live ? live.move : null;
     const cw = session.currentWeight(v.p, move);
-    return { p: v.p, tr: v.tr, live, w: cw.w };
+    const pr = session.progress(v.p, Date.now());
+    const next = !pr.day ? 'Waiting' : (pr.next ? 'Next: ' + session.moveName(pr.next) + ' ' + (pr.done[pr.next] || 0) + '/' + pr.target[pr.next] : planDay(pr.day).name + ' done');
+    return { p: v.p, tr: v.tr, live, w: cw.w, next };
   });
-  const key = JSON.stringify(rows.map((r) => [r.p.id, r.p.name, r.live ? r.live.move : '', r.live ? r.live.reps : 0, r.w, r.p.lock]));
+  const key = JSON.stringify(rows.map((r) => [r.p.id, r.p.name, r.live ? r.live.move : '', r.live ? r.live.reps : 0, r.w, r.p.lock, r.next]));
   if (key === chipKey) return;
   chipKey = key;
   $('chips').replaceChildren(...rows.map((r) => h('button', { class: 'chip', onclick: () => personSheet(r.p.id, r.tr.id) },
     h('div', { class: 'who' }, h('span', { class: 'swatch', style: 'background:' + colorFor(r.p.id).c }), r.p.name),
-    h('div', { class: 'what' }, r.live ? session.moveName(r.live.move) : (r.p.lock ? session.moveName(r.p.lock) + ' (locked)' : 'Waiting')),
+    h('div', { class: 'what' }, r.live ? session.moveName(r.live.move) : (r.p.lock ? session.moveName(r.p.lock) + ' (locked)' : r.next)),
     h('div', { class: 'reps num' }, r.live ? String(r.live.reps) : '–'),
     h('div', { class: 'what' }, fmtWeight(r.w, session.d.unit)))));
 }
@@ -699,8 +732,10 @@ function personSheet(pid, trackId) {
     const cw = session.currentWeight(p, lv ? lv.move : null);
     body.append(h('div', { class: 'label' }, 'Weight in ' + session.d.unit + (cw.flag === 'carried' ? ' (from the last time on this movement)' : '')),
       weightStepper(cw.w, session.d.unit, (v) => act({ op: 'weight', pid, v })));
+    body.append(h('div', { class: 'label' }, 'Workout today'), dayBubbles(session.dayFor(p), (d) => { act({ op: 'day', pid, day: d }); api.redraw(); }));
+    const mine = candsFor(p) || session.d.moves;
     body.append(h('div', { class: 'label' }, 'Movement'),
-      bubbles([{ value: null, label: 'Auto' }].concat(session.d.moves.map((m) => ({ value: m.key, label: m.name }))), p.lock || null, (key) => { act({ op: 'lock', pid, move: key }); api.redraw(); }));
+      bubbles([{ value: null, label: 'Auto' }].concat(mine.map((m) => ({ value: m.key, label: m.name }))), p.lock || null, (key) => { act({ op: 'lock', pid, move: key }); api.redraw(); }));
     body.append(h('div', { class: 'label' }, 'How to spot them (shirt and shorts colors)'));
     const desc = h('input', { value: p.desc || '', placeholder: 'black shirt, grey shorts', maxlength: 200 });
     desc.addEventListener('change', () => act({ op: 'person', pid, desc: desc.value }));
@@ -708,8 +743,17 @@ function personSheet(pid, trackId) {
   });
 }
 
+function dayBubbles(cur, pick) {
+  return bubbles(PLAN.map((d) => ({ value: d.key, label: d.name })).concat([{ value: null, label: 'Any' }]), cur || null, pick);
+}
+
+function drawStartDay() {
+  $('dayPick').replaceChildren(h('div', { class: 'label', style: 'text-align:center' }, 'Today’s workout'), dayBubbles(session.d.day, (d) => { act({ op: 'day', day: d }); drawStartDay(); }));
+}
+
 function setupSheet() {
   open('Setup', (body, api) => {
+    body.append(h('div', { class: 'label' }, 'Today’s workout for everyone'), dayBubbles(session.d.day, (d) => { act({ op: 'day', day: d }); drawStartDay(); api.redraw(); }));
     body.append(h('div', { class: 'label' }, 'People'));
     for (const p of session.d.people.filter((x) => !x.anon)) {
       const n = h('input', { value: p.name, maxlength: 40, style: 'flex:0 0 34%' });
@@ -949,4 +993,6 @@ $('btnShare2').addEventListener('click', shareSheet);
 $('btnLog').addEventListener('click', logSheet);
 $('btnZones').addEventListener('click', zonesSheet);
 setStatus();
+if (!AUX) drawStartDay();
+if (q.get('day')) act({ op: 'day', day: q.get('day') });
 if (q.get('auto')) start();

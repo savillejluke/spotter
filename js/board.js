@@ -1,4 +1,4 @@
-import { VERSION } from './engine.js';
+import { VERSION, planDay } from './engine.js';
 import { Sync } from './sync.js';
 import { h, icon, sheet, toast, bubbles, fmtWeight, weightStepper, fmtTime } from './ui.js';
 
@@ -73,30 +73,42 @@ function render() {
   out.push(h('div', { class: 'tabs', style: 'margin-top:18px' },
     h('button', { class: 'bubble' + (tab === 'people' ? ' sel' : ''), onclick: () => { tab = 'people'; render(); } }, 'People'),
     h('button', { class: 'bubble' + (tab === 'feed' ? ' sel' : ''), onclick: () => { tab = 'feed'; render(); } }, 'Feed')));
-  if (!all.length) {
-    out.push(h('div', { class: 'empty' }, 'No sets yet.'));
-  } else if (tab === 'people') {
+  if (tab === 'people') {
+    const d0 = new Date();
+    d0.setHours(0, 0, 0, 0);
+    let shown = 0;
     for (const p of state.people) {
-      const mine = all.filter((s) => s.pid === p.id);
-      if (!mine.length) continue;
+      const mine = all.filter((s) => s.pid === p.id && s.t1 >= d0.getTime());
+      const day = planDay(p.day);
+      const inView = nowRows.some((r) => r.pid === p.id);
+      if (!mine.length && !(day && inView)) continue;
+      shown++;
       const reps = mine.reduce((a, s) => a + s.reps, 0);
       const vol = mine.reduce((a, s) => a + (s.weight || 0) * s.reps, 0);
-      const order = [];
+      const order = day ? day.moves.map((m) => m[0]) : [];
+      const target = {};
+      if (day) for (const m of day.moves) target[m[0]] = m[1];
       for (const s of mine) if (!order.includes(s.move)) order.push(s.move);
       out.push(h('div', { class: 'card person' },
-        h('div', { class: 'top' }, h('div', { class: 'name grow' }, p.name), h('div', { class: 'tot num' }, mine.length + (mine.length === 1 ? ' set ' : ' sets ') + '· ' + reps + ' reps' + (vol ? ' · ' + Math.round(vol).toLocaleString() + ' ' + state.unit : ''))),
-        order.map((mv) => h('div', { class: 'mv' }, h('div', { class: 'mname' }, moveName(mv)), h('div', { class: 'sets' }, mine.filter((s) => s.move === mv).map(pill))))));
+        h('div', { class: 'top' }, h('div', { class: 'name grow' }, p.name + (day ? ' · ' + day.name : '')), h('div', { class: 'tot num' }, mine.length + (mine.length === 1 ? ' set ' : ' sets ') + '· ' + reps + ' reps' + (vol ? ' · ' + Math.round(vol).toLocaleString() + ' ' + state.unit : ''))),
+        order.map((mv) => {
+          const done = mine.filter((s) => s.move === mv);
+          return h('div', { class: 'mv' + (done.length ? '' : ' todo') },
+            h('div', { class: 'mname' }, moveName(mv) + (target[mv] ? '  ' + done.length + '/' + target[mv] : '')),
+            h('div', { class: 'sets' }, done.map(pill)));
+        })));
     }
+    if (!shown) out.push(h('div', { class: 'empty' }, 'No sets today yet.'));
   } else {
     const list = h('div', { class: 'card feed' });
     for (const s of all.slice().reverse().slice(0, 200)) {
       const p = person(s.pid);
       list.append(h('div', { class: 'item' },
         h('div', { class: 'time' }, fmtTime(s.t1)),
-        h('div', { class: 'main' }, h('div', null, (p ? p.name : 'Lifter') + ' · ' + moveName(s.move)), h('div', { class: 'sub num' }, fmtWeight(s.weight, state.unit) + ' × ' + s.reps)),
+        h('div', { class: 'main' }, h('div', null, (p ? p.name : 'Lifter') + ' · ' + moveName(s.move)), h('div', { class: 'sub num' }, fmtWeight(s.weight, state.unit) + ' × ' + s.reps + (new Date(s.t1).toDateString() === new Date().toDateString() ? '' : ' · ' + new Date(s.t1).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })))),
         h('button', { class: 'iconbtn', 'aria-label': 'Edit', onclick: () => editSet(s.id) }, icon('edit'))));
     }
-    out.push(list);
+    out.push(all.length ? list : h('div', { class: 'empty' }, 'No sets yet.'));
   }
   page.replaceChildren(...out);
 }
@@ -125,7 +137,7 @@ function meSheet() {
     body.append(h('div', { class: 'label' }, 'Weight you are using, in ' + state.unit), weightStepper(w, state.unit, (v) => { w = v; }));
     body.append(h('button', { class: 'btn', style: 'width:100%;margin-top:12px', onclick: () => send({ op: 'weight', pid: me, v: w }, 'Weight set to ' + fmtWeight(w, state.unit)) }, 'Set my weight'));
     body.append(h('div', { class: 'label' }, 'Movement'),
-      bubbles([{ value: null, label: 'Auto' }].concat(Object.keys(state.moves).map((k) => ({ value: k, label: state.moves[k] }))), p.lock || null, (key) => { p.lock = key; send({ op: 'lock', pid: me, move: key }, key ? 'Locked to ' + moveName(key) : 'Back to auto'); api.redraw(); }));
+      bubbles([{ value: null, label: 'Auto' }].concat((planDay(p.day) ? planDay(p.day).moves.map((m) => m[0]) : Object.keys(state.moves)).map((k) => ({ value: k, label: moveName(k) }))), p.lock || null, (key) => { p.lock = key; send({ op: 'lock', pid: me, move: key }, key ? 'Locked to ' + moveName(key) : 'Back to auto'); api.redraw(); }));
     const mine = sets().filter((s) => s.pid === me);
     if (mine.length) {
       const last = mine[mine.length - 1];

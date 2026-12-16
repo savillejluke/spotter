@@ -87,3 +87,4 @@ svg.ic { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-wid
 .tabs { display: flex; gap: 8px; margin: 6px 0 14px; }
 .hint { display: none; position: fixed; left: 14px; right: 14px; top: calc(64px + env(safe-area-inset-top)); z-index: 11; background: #151515E6; border: 1px solid var(--line); border-radius: 14px; padding: 11px 14px; font-size: 14px; text-align: center; pointer-events: none; }
 .sub { color: var(--dim); font-size: 13px; line-height: 1.4; }
+.mv.todo .mname { color: var(--dim); }

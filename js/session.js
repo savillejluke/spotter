@@ -1,4 +1,12 @@
-import { DEFAULT_MOVES, DEFAULTS } from './engine.js';
+import { DEFAULT_MOVES, DEFAULTS, PLAN, planDay, nextDay } from './engine.js';
+
+const PLAN_V = 3;
+
+export function dayStart(ms) {
+  const d = new Date(ms);
+  d.setHours(0, 0, 0, 0);
+  return d.getTime();
+}
 
 const KEY = 'spotter.session.v1';
 
@@ -14,6 +22,10 @@ export function freshData() {
     sets: [],
     zones: [],
     sigDay: '',
+    day: null,
+    dayDate: '',
+    dayStart: 0,
+    planV: PLAN_V,
     moves: DEFAULT_MOVES.map((m) => ({ ...m })),
     cfg: { ...DEFAULTS, numPoses: 4, model: 'lite', facing: 'environment', maxFps: 20 }
   };
@@ -27,6 +39,13 @@ export function loadData(storage, key) {
       const base = freshData();
       d.cfg = { ...base.cfg, ...(d.cfg || {}) };
       d.zones = d.zones || [];
+      if (d.planV !== PLAN_V) {
+        const used = new Set((d.sets || []).map((x) => x.move));
+        const keep = (d.moves || []).filter((m) => !base.moves.find((x) => x.key === m.key) && (m.custom || used.has(m.key))).map((m) => ({ ...m, custom: true }));
+        d.moves = base.moves.concat(keep);
+        d.planV = PLAN_V;
+        for (const p of d.people || []) p.lock = null;
+      }
       for (const m of base.moves) if (!d.moves.find((x) => x.key === m.key)) d.moves.push(m);
       return d;
     }
@@ -62,6 +81,38 @@ export class Session {
     this.save();
     return p;
   }
+  dayFor(p) { return (p && p.day) || this.d.day || null; }
+  progress(p, now) {
+    const day = planDay(this.dayFor(p));
+    const from = dayStart(now);
+    const done = {};
+    for (const s of this.d.sets) if (s.pid === p.id && s.t1 >= from) done[s.move] = (done[s.move] || 0) + 1;
+    const target = {};
+    let next = null;
+    if (day) {
+      for (const [key, n] of day.moves) {
+        target[key] = n;
+        if (!next && (done[key] || 0) < n) next = key;
+      }
+    }
+    return { day: day ? day.key : null, done, target, next };
+  }
+  rollDay(now) {
+    const today = new Date(now).toDateString();
+    if (this.d.dayDate === today) return false;
+    const from = this.d.dayStart || 0;
+    const to = dayStart(now);
+    const had = (pid) => this.d.sets.some((s) => (!pid || s.pid === pid) && s.t1 >= from && s.t1 < to);
+    if (this.d.dayDate) {
+      if (this.d.day) for (const p of this.d.people) if (!p.day) p.day = this.d.day;
+      if (this.d.day && had(null)) this.d.day = nextDay(this.d.day);
+      for (const p of this.d.people) if (p.day && had(p.id)) p.day = nextDay(p.day);
+    }
+    this.d.dayDate = today;
+    this.d.dayStart = to;
+    this.save();
+    return true;
+  }
   lastSet(pid) {
     for (let i = this.d.sets.length - 1; i >= 0; i--) if (this.d.sets[i].pid === pid) return this.d.sets[i];
     return null;
@@ -76,6 +127,7 @@ export class Session {
     const cw = this.currentWeight(p, ev.move);
     const set = { id: rid('s'), pid: p.id, move: ev.move, weight: cw.w, reps: ev.reps, t0, t1, flag: cw.flag };
     if (cw.w != null) p.byMove[ev.move] = cw.w;
+    if (!p.day && this.d.day) p.day = this.d.day;
     this.d.sets.push(set);
     this.save();
     return set;
@@ -145,6 +197,13 @@ export class Session {
       else if (!m && typeof cmd.name === 'string' && cmd.name.trim() && ['elbow', 'shoulder', 'hip', 'knee'].includes(cmd.joint)) {
         this.d.moves.push({ key: rid('m'), name: cmd.name.trim().slice(0, 40), joint: cmd.joint, custom: true });
       } else return false;
+    } else if (cmd.op === 'day') {
+      const day = planDay(cmd.day) ? cmd.day : null;
+      if (p) p.day = day;
+      else {
+        this.d.day = day;
+        for (const x of this.d.people) x.day = day;
+      }
     } else if (cmd.op === 'unit') {
       this.d.unit = cmd.unit === 'kg' ? 'kg' : 'lb';
     } else {
@@ -159,7 +218,8 @@ export class Session {
     for (const m of this.d.moves) { moves[m.key] = m.name; joints[m.key] = m.joint; }
     return {
       v: 1, epoch: this.d.epoch, seq: this.d.seq, ts: now, unit: this.d.unit, moves, joints,
-      people: this.d.people.map((p) => ({ id: p.id, name: p.name, anon: !!p.anon, weight: p.weight, lock: p.lock || null })),
+      day: this.d.day || null,
+      people: this.d.people.map((p) => ({ id: p.id, name: p.name, anon: !!p.anon, weight: p.weight, lock: p.lock || null, day: this.dayFor(p) })),
       sets: this.d.sets.map((s) => [s.id, s.pid, s.move, s.weight, s.reps, s.t1, s.flag || ''])
     };
   }
