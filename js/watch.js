@@ -71,7 +71,6 @@ const sync = new Sync({
         if (w > 0 && w < 2000) assignReading({ kind: c.kind === 'snap' ? 'snap' : 'stack', w, box: null, zid: null, name: String(c.name || '').slice(0, 40) }, performance.now() / 1000);
         return;
       }
-      if (session.apply(c, Date.now())) { liveDirty = true; refreshOpen(); }
     },
     hello: () => { session.dirty = true; liveDirty = true; lastLive = 0; },
     status: (s) => { netUp = s.up; setStatus(); }
@@ -122,7 +121,6 @@ function lifterFor(p) {
   let l = lifters.get(p.id);
   if (!l) { l = new Lifter(session.d.cfg, session.d.moves); l.ctx = (cur) => { const who = session.person(l.pid); return who ? ctxFor(who, cur) : null; }; lifters.set(p.id, l); }
   l.pid = p.id;
-  l.lock = p.lock || null;
   l.cands = candsFor(p);
   return l;
 }
@@ -522,12 +520,12 @@ function drawChips() {
     const next = !pr.day ? 'Waiting' : (pr.next ? 'Next: ' + session.moveName(pr.next) + ' ' + (pr.done[pr.next] || 0) + '/' + pr.target[pr.next] : planDay(pr.day).name + ' done');
     return { p: v.p, tr: v.tr, live, w: cw.w, next };
   });
-  const key = JSON.stringify(rows.map((r) => [r.p.id, r.p.name, r.live ? r.live.move : '', r.live ? r.live.reps : 0, r.w, r.p.lock, r.next]));
+  const key = JSON.stringify(rows.map((r) => [r.p.id, r.p.name, r.live ? r.live.move : '', r.live ? r.live.reps : 0, r.w, r.next]));
   if (key === chipKey) return;
   chipKey = key;
   $('chips').replaceChildren(...rows.map((r) => h('button', { class: 'chip', onclick: () => personSheet(r.p.id, r.tr.id) },
     h('div', { class: 'who' }, h('span', { class: 'swatch', style: 'background:' + colorFor(r.p.id).c }), r.p.name),
-    h('div', { class: 'what' }, r.live ? session.moveName(r.live.move) : (r.p.lock ? session.moveName(r.p.lock) + ' (locked)' : r.next)),
+    h('div', { class: 'what' }, r.live ? session.moveName(r.live.move) : r.next),
     h('div', { class: 'reps num' }, r.live ? String(r.live.reps) : '–'),
     h('div', { class: 'what' }, fmtWeight(r.w, session.d.unit)))));
 }
@@ -728,14 +726,7 @@ function personSheet(pid, trackId) {
           toast('Marked as ' + session.person(to).name);
         }));
     }
-    const lv = lifters.get(pid) ? lifters.get(pid).live() : null;
-    const cw = session.currentWeight(p, lv ? lv.move : null);
-    body.append(h('div', { class: 'label' }, 'Weight in ' + session.d.unit + (cw.flag === 'carried' ? ' (from the last time on this movement)' : '')),
-      weightStepper(cw.w, session.d.unit, (v) => act({ op: 'weight', pid, v })));
     body.append(h('div', { class: 'label' }, 'Workout today'), dayBubbles(session.dayFor(p), (d) => { act({ op: 'day', pid, day: d }); api.redraw(); }));
-    const mine = candsFor(p) || session.d.moves;
-    body.append(h('div', { class: 'label' }, 'Movement'),
-      bubbles([{ value: null, label: 'Auto' }].concat(mine.map((m) => ({ value: m.key, label: m.name }))), p.lock || null, (key) => { act({ op: 'lock', pid, move: key }); api.redraw(); }));
     body.append(h('div', { class: 'label' }, 'How to spot them (shirt and shorts colors)'));
     const desc = h('input', { value: p.desc || '', placeholder: 'black shirt, grey shorts', maxlength: 200 });
     desc.addEventListener('change', () => act({ op: 'person', pid, desc: desc.value }));
@@ -799,7 +790,7 @@ function setupSheet() {
       session.d.sets = [];
       session.d.epoch = Date.now();
       session.d.seq = 0;
-      for (const p of session.d.people) { p.weight = null; p.byMove = {}; p.lock = null; }
+      for (const p of session.d.people) { p.weight = null; p.byMove = {}; }
       session.save();
       api.close();
       toast('New session started');
@@ -970,14 +961,9 @@ function logSheet() {
 }
 
 function editSet(sid) {
-  open('Edit set', (body, api) => {
+  open('Set', (body, api) => {
     const s = session.d.sets.find((x) => x.id === sid);
     if (!s) { api.close(); return; }
-    const reps = h('input', { type: 'number', inputmode: 'numeric', value: s.reps });
-    reps.addEventListener('change', () => act({ op: 'set', sid, reps: Number(reps.value) }));
-    body.append(h('div', { class: 'label' }, 'Reps'), reps);
-    body.append(h('div', { class: 'label' }, 'Weight in ' + session.d.unit), weightStepper(s.weight, session.d.unit, (v) => act({ op: 'set', sid, weight: v })));
-    body.append(h('div', { class: 'label' }, 'Movement'), bubbles(session.d.moves.map((m) => ({ value: m.key, label: m.name })), s.move, (key) => { act({ op: 'set', sid, move: key }); api.redraw(); }));
     body.append(h('div', { class: 'label' }, 'Who'), bubbles(session.d.people.map((p) => ({ value: p.id, label: p.name })), s.pid, (to) => { act({ op: 'set', sid, to }); api.redraw(); }));
     body.append(h('div', { class: 'row', style: 'margin-top:20px' },
       h('button', { class: 'btn ghost grow', onclick: () => { act({ op: 'del', sid }); logSheet(); } }, 'Delete set'),

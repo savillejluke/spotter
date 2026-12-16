@@ -11,6 +11,7 @@
 
 ## Rules
 - No code comments. Reasons go here.
+- No manual logging, ever. Nobody types or picks a weight, a rep count or a movement for a lift, on any page. Opie had every such screen deleted in v0.4 (Dec 16). A weight comes from a reader or the set shows `?`. Naming a person once, picking the day and teaching a zone its weights are setup and stay.
 - Bump `VERSION` in `js/engine.js` on every release.
 - Colors and look follow Opie's app design rules.
 
@@ -61,6 +62,11 @@
 - The camera page loads and the status dot reads Online, so at least one of the three public brokers is reachable from his phone.
 - Start camera brings up Chrome's camera permission box. That box does not accept automated taps, so the camera, GPU frame rate and face speed on the phone are still untested.
 
+## Verified (Dec 16, v0.4, no manual logging)
+- `test/nomanual.mjs`: the board has no input and no button besides People and Feed, set pills are plain text, the camera's person sheet has no weight or movement control, the set sheet only has Who and Delete, and `weight` without a reader source, `set` with reps, weight or movement, and `lock` are all refused by `Session.apply`.
+- Commands from a board are no longer applied by the camera. The only remote command left is `reading` from a second camera.
+- A reader weight only back-fills the last set if that set ended under 10 seconds ago. Before, a stack reading on the next machine would have filled in a leg press set that had no weight.
+
 ## Verified (Dec 16, plan)
 - `test/plan.mjs` on 48 labeled clips with the right day chosen: 35 clips had a rep, 32 got the right movement. Without a day chosen it was 25 of 39. Covered: wide and close grip pulldown, row, pushdown, curl, machine shoulder press, lateral raise, fly (machine, not cable), incline press (barbell, not dumbbell), leg extension. Wide versus close grip was right on all 9 pulldown clips that had a rep.
 - The three misses: a curl clip that starts mid rep was called a pushdown, a pushdown clip was called a cable curl, a leg extension clip was called leg press.
@@ -89,5 +95,5 @@
 - Face memory speed on a phone. It took 250 ms a look on software rendering here.
 
 ## Next
-- Barbells and plate-loaded machines have no reader yet. Weight for those is set by hand.
+- Barbells and plate-loaded machines (leg press, calf raise on leg press) have no reader yet. Their sets log with no weight and show `?`.
 - A stack that is moving could settle curl versus pushdown. The engine called the pushdown clip a curl.

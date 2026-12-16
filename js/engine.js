@@ -1,4 +1,4 @@
-export const VERSION = '0.3';
+export const VERSION = '0.4';
 
 export const DEFAULT_MOVES = [
   { key: 'incline_db', name: 'Incline dumbbell press', joint: 'elbow', eq: 'db', reach: 'high', raw: ['incline', 'bench', 'ohp', 'pulldown', 'row', 'pushup'] },
@@ -378,7 +378,6 @@ export class Lifter {
     this.lead = {};
     this.cur = null;
     this.chal = null;
-    this.lock = null;
     this.cands = null;
     this.ctx = null;
     this.debug = [];
@@ -428,11 +427,8 @@ export class Lifter {
       if (ov > 0.5 * short) return;
     }
     const c = classify(this.buf, joint, side, rep);
-    let move = c.move;
-    if (this.lock) {
-      if (!this.uses(this.lock, joint)) return;
-      move = this.lock;
-    } else if (!move || RAW_JOINT[move] !== joint || !this.pool().some((m) => fits(m, joint, move))) {
+    const move = c.move;
+    if (!move || RAW_JOINT[move] !== joint || !this.pool().some((m) => fits(m, joint, move))) {
       this.debug.push({ t: rep.t1, joint, side, move, dbg: c.dbg, ok: false });
       return;
     }
@@ -482,7 +478,6 @@ export class Lifter {
   }
   curMove() {
     if (!this.cur) return null;
-    if (this.lock && this.uses(this.lock, this.cur.joint)) return this.lock;
     if (this.cur.obs.length) {
       const picked = pickMove(this.pool(), this.cur, this.ctx ? this.ctx(this.cur) : null);
       if (picked) return picked;
@@ -758,7 +753,7 @@ export class Identity {
       }
     }
     this.anonN++;
-    const p = { id: this.newId(), name: 'Lifter ' + this.anonN, desc: '', anon: true, sig: null, faces: [], weight: null, weightT: 0, byMove: {}, lock: null };
+    const p = { id: this.newId(), name: 'Lifter ' + this.anonN, desc: '', anon: true, sig: null, faces: [], weight: null, weightT: 0, byMove: {} };
     this.people.push(p);
     this.bind.set(track.id, p.id);
     return p;

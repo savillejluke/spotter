@@ -44,7 +44,6 @@ export function loadData(storage, key) {
         const keep = (d.moves || []).filter((m) => !base.moves.find((x) => x.key === m.key) && (m.custom || used.has(m.key))).map((m) => ({ ...m, custom: true }));
         d.moves = base.moves.concat(keep);
         d.planV = PLAN_V;
-        for (const p of d.people || []) p.lock = null;
       }
       for (const m of base.moves) if (!d.moves.find((x) => x.key === m.key)) d.moves.push(m);
       return d;
@@ -76,7 +75,7 @@ export class Session {
     return m ? m.name : (key || 'Movement');
   }
   addPerson(name, desc) {
-    const p = { id: rid('p'), name: String(name || '').trim() || 'Lifter', desc: String(desc || ''), anon: false, sig: null, faces: [], weight: null, weightT: 0, byMove: {}, lock: null };
+    const p = { id: rid('p'), name: String(name || '').trim() || 'Lifter', desc: String(desc || ''), anon: false, sig: null, faces: [], weight: null, weightT: 0, byMove: {} };
     this.d.people.push(p);
     this.save();
     return p;
@@ -153,15 +152,14 @@ export class Session {
     }
     const p = cmd.pid ? this.person(cmd.pid) : null;
     if (cmd.op === 'weight' && p) {
-      const v = cmd.v === null || cmd.v === '' ? null : Number(cmd.v);
-      if (v !== null && !(v >= 0 && v < 2000)) return false;
+      const v = Number(cmd.v);
+      if (cmd.src !== 'stack' && cmd.src !== 'snap') return false;
+      if (!(v > 0 && v < 2000)) return false;
       p.weight = v;
       p.weightT = now;
-      p.weightSrc = cmd.src || '';
+      p.weightSrc = cmd.src;
       const last = this.lastSet(p.id);
-      if (v !== null && last && last.weight == null) { last.weight = v; last.flag = ''; p.byMove[last.move] = v; }
-    } else if (cmd.op === 'lock' && p) {
-      p.lock = cmd.move && this.d.moves.find((m) => m.key === cmd.move) ? cmd.move : null;
+      if (last && last.weight == null && now - last.t1 < 10000) { last.weight = v; last.flag = ''; p.byMove[last.move] = v; }
     } else if (cmd.op === 'person' && p) {
       if (typeof cmd.name === 'string' && cmd.name.trim()) { p.name = cmd.name.trim().slice(0, 40); p.anon = false; }
       if (typeof cmd.desc === 'string') p.desc = cmd.desc.slice(0, 200);
@@ -178,15 +176,8 @@ export class Session {
     } else if (cmd.op === 'set') {
       const s = this.d.sets.find((x) => x.id === cmd.sid);
       if (!s) return false;
-      if (cmd.reps != null && cmd.reps >= 0 && cmd.reps < 1000) s.reps = Math.round(cmd.reps);
-      if (cmd.weight !== undefined) {
-        s.weight = cmd.weight === null || cmd.weight === '' ? null : Number(cmd.weight);
-        s.flag = s.weight == null ? 'none' : '';
-        const sp = this.person(s.pid);
-        if (sp && s.weight != null) sp.byMove[s.move] = s.weight;
-      }
-      if (cmd.move && this.d.moves.find((m) => m.key === cmd.move)) s.move = cmd.move;
-      if (cmd.to && this.person(cmd.to)) s.pid = cmd.to;
+      if (!cmd.to || !this.person(cmd.to)) return false;
+      s.pid = cmd.to;
     } else if (cmd.op === 'del') {
       const i = this.d.sets.findIndex((x) => x.id === cmd.sid);
       if (i < 0) return false;
@@ -219,7 +210,7 @@ export class Session {
     return {
       v: 1, epoch: this.d.epoch, seq: this.d.seq, ts: now, unit: this.d.unit, moves, joints,
       day: this.d.day || null,
-      people: this.d.people.map((p) => ({ id: p.id, name: p.name, anon: !!p.anon, weight: p.weight, lock: p.lock || null, day: this.dayFor(p) })),
+      people: this.d.people.map((p) => ({ id: p.id, name: p.name, anon: !!p.anon, weight: p.weight, day: this.dayFor(p) })),
       sets: this.d.sets.map((s) => [s.id, s.pid, s.move, s.weight, s.reps, s.t1, s.flag || ''])
     };
   }

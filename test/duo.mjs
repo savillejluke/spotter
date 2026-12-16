@@ -25,14 +25,6 @@ while (Date.now() - t0 < 42000) {
   if (!sent && Date.now() - t0 > 9000) {
     sent = true;
     await watch.screenshot({ path: shotDir + '/duo-watch.png' });
-    await board.click('#btnMe');
-    await board.click('.sheet .bubble:has-text("Jake")');
-    await board.fill('.sheet .stepper input', '35');
-    await board.dispatchEvent('.sheet .stepper input', 'change');
-    await board.click('.sheet .btn:has-text("Set my weight")');
-    await board.waitForTimeout(300);
-    await board.screenshot({ path: shotDir + '/duo-board-sheet.png' });
-    await board.click('.sheet .iconbtn');
   }
 }
 await board.screenshot({ path: shotDir + '/duo-board.png' });

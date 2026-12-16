@@ -1,4 +1,4 @@
-# Spotter v0.3
+# Spotter v0.4
 
 Live gym set tracker. One phone is the camera. Everyone else opens a link.
 
@@ -13,7 +13,7 @@ Live gym set tracker. One phone is the camera. Everyone else opens a link.
 3. Tap the dumbbell button to mark where the weight shows (see below).
 4. Tap the share button and send the board link, or let people scan the QR code.
 
-Tap a person on the camera page to rename them, fix who they are, set weight or lock a movement. Tap any set on the board to fix reps, weight or movement.
+Tap a person on the camera page to rename them or fix who they are. Nobody types a weight, a rep count or a movement anywhere. The board only shows what the camera saw.
 
 ## The workout plan
 
@@ -31,7 +31,7 @@ Adjustable dumbbells: Add a dumbbell stand and drag a box around the stand. What
 
 If the weights are not in the main camera's view, open the second camera link on another phone and aim it at the stack or the stand.
 
-Anyone can still set or fix a weight by hand on the board or the camera page.
+A set whose weight no reader saw shows `?` on the board. There is no way to type one in.
 
 ## How it works
 
