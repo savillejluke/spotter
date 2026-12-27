@@ -8,18 +8,29 @@ export class StackReader {
     this.hist = [];
     this.last = null;
     this.lock = null;
+    this.lockK = null;
+    this.votes = {};
     this.idle = null;
   }
   push(t, g) {
     const r = this.read(t, g);
     if (!r.active) {
       if (this.idle === null) this.idle = t;
-      if (t - this.idle > 3) this.lock = null;
+      if (t - this.idle > 3) { this.lock = null; this.lockK = null; this.votes = {}; }
       return r;
     }
     this.idle = null;
     if (r.stable) {
-      if (this.lock === null) this.lock = r.f;
+      const k = Math.round(r.f * 50);
+      const v = this.votes[k] || (this.votes[k] = { n: 0, f: {} });
+      v.n++;
+      v.f[r.f] = (v.f[r.f] || 0) + 1;
+      let top = k;
+      for (const j of Object.keys(this.votes)) if (this.votes[j].n > this.votes[top].n) top = Number(j);
+      if (this.lockK === null) this.lockK = k;
+      else if (top !== this.lockK && this.votes[top].n >= this.votes[this.lockK].n + 5) this.lockK = top;
+      const fs = this.votes[this.lockK].f;
+      this.lock = Number(Object.keys(fs).sort((a, b) => fs[b] - fs[a])[0]);
       this.last = this.lock;
       return { active: true, f: this.lock, stable: true };
     }

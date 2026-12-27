@@ -1,0 +1,43 @@
+import { chromium } from 'playwright';
+const b = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] });
+const ctx = await b.newContext({ viewport: { width: 412, height: 915 }, hasTouch: true });
+const p = await ctx.newPage();
+p.on('pageerror', (e) => console.log('ERR', e.message));
+await p.goto('http://localhost:8765/watch.html?src=clips/plates.webm&loop=1&auto=1&delegate=CPU&fresh=1&nofaces=1&day=legs&room=pt' + Date.now());
+await p.waitForFunction('window.spotter && window.spotter.view().length > 0', null, { timeout: 60000 });
+await p.click('#btnZones');
+await p.click('text=Add a plate-loaded machine');
+const box = await p.evaluate(() => { const v = document.getElementById('video'); const r = document.getElementById('overlay').getBoundingClientRect(); const s = Math.min(r.width / v.videoWidth, r.height / v.videoHeight); const ox = r.left + (r.width - v.videoWidth * s) / 2; const oy = r.top + (r.height - v.videoHeight * s) / 2; return { x0: ox + 18 * s, y0: oy + 32 * s, x1: ox + 164 * s, y1: oy + 178 * s }; });
+await p.mouse.move(box.x0, box.y0);
+await p.mouse.down();
+await p.mouse.move((box.x0 + box.x1) / 2, (box.y0 + box.y1) / 2, { steps: 4 });
+await p.mouse.move(box.x1, box.y1, { steps: 4 });
+await p.mouse.up();
+await p.waitForSelector('text=Weight zone', { timeout: 5000 });
+const seek = (t) => p.waitForFunction((t) => { const c = document.getElementById('video').currentTime; return c > t && c < t + 1; }, t, { timeout: 60000, polling: 100 });
+const teach = async (t, w) => {
+  await seek(t);
+  await p.fill('.stepper input', String(w));
+  await p.dispatchEvent('.stepper input', 'change');
+  await p.click('text=The machine is loaded with this right now');
+};
+await teach(1.5, 0);
+await teach(8, 180);
+await teach(24, 360);
+await p.waitForTimeout(700);
+console.log('sheet:', await p.evaluate(() => [...document.querySelectorAll('.sheet .linkbox, .sheet .sub')].map((e) => e.textContent).join(' | ')));
+if (process.argv[2]) await p.screenshot({ path: process.argv[2] });
+console.log('zones', JSON.stringify(await p.evaluate(() => window.spotter.session.d.zones.map((z) => [z.kind, z.name, z.ex.map((e) => e.w)]))));
+await p.click('text=Done');
+await p.evaluate(() => { const s = window.spotter.session; s.d.sets = []; s.save(); });
+const seen = [];
+for (let i = 0; i < 44; i++) {
+  await p.waitForTimeout(1000);
+  const r = await p.evaluate(() => { const s = window.spotter.session; const z = s.d.zones[0]; const st = window.spotter.zstate.get(z.id); return [document.getElementById('video').currentTime.toFixed(0), st ? st.w : 'x', s.d.people.map((x) => x.weight + ':' + (x.weightSrc || '')).join(','), window.spotter.view().map((v) => (v.l && v.l.live() ? v.l.live().move + ' ' + v.l.live().reps : '-')).join(',')]; });
+  seen.push(r.join('/'));
+}
+console.log(seen.join('  '));
+await p.evaluate(() => document.getElementById('video').pause());
+await p.waitForTimeout(12000);
+console.log('sets', JSON.stringify(await p.evaluate(() => window.spotter.session.d.sets.map((x) => [window.spotter.session.moveName(x.move), x.weight, x.reps]))));
+await b.close();

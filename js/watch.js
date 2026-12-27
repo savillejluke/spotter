@@ -36,6 +36,8 @@ let pose = null;
 let running = false;
 let frameN = 0;
 let lastFrameMs = 0;
+let camTrack = null;
+let camT0 = 0;
 let fps = 0;
 let view = [];
 let liveDirty = true;
@@ -68,6 +70,7 @@ const sync = new Sync({
         if (c.id && session.seen.has(c.id)) return;
         if (c.id) session.seen.add(c.id);
         const w = Number(c.w);
+        if (c.kind === 'plates') { if (w >= 0 && w < 2000) remotePlates = { w, t: Date.now() }; return; }
         if (w > 0 && w < 2000) assignReading({ kind: c.kind === 'snap' ? 'snap' : 'stack', w, box: null, zid: null, name: String(c.name || '').slice(0, 40) }, performance.now() / 1000);
         return;
       }
@@ -125,10 +128,31 @@ function lifterFor(p) {
   return l;
 }
 
+function platesFor(p) {
+  const tr = view.find((v) => v.p === p);
+  let best = null;
+  for (const z of session.d.zones) {
+    if (z.kind !== 'plates') continue;
+    const st = zstate.get(z.id);
+    if (!st || typeof st.w !== 'number') continue;
+    const d = tr ? Math.hypot(tr.tr.box.cx - (z.x + z.w / 2), tr.tr.box.cy - (z.y + z.h / 2)) : 0;
+    if (!best || d < best.d) best = { w: st.w, d };
+  }
+  if (best) return best.w;
+  if (remotePlates && Date.now() - remotePlates.t < 7200000) return remotePlates.w;
+  return null;
+}
+
 function handle(p, evs, t) {
   for (const e of evs) {
     if (e.type === 'rep' || e.type === 'drop') liveDirty = true;
-    if (e.type === 'rep') claimPending(p, t);
+    if (e.type === 'rep') {
+      const m = session.d.moves.find((x) => x.key === e.move);
+      const pw = m && m.eq === 'plates' ? platesFor(p) : null;
+      if (pw != null) {
+        if (!(p.weight === pw && p.weightSrc === 'plates' && Date.now() - p.weightT < 20000)) applyWeight(p, pw, { kind: 'plates' });
+      } else claimPending(p, t);
+    }
     if (e.type === 'set') {
       const now = Date.now();
       const set = session.logSet(p, e, now - (t - e.t1) * 1000, now - (t - e.t0) * 1000);
@@ -153,6 +177,7 @@ const zcan = document.createElement('canvas');
 const zctx = zcan.getContext('2d', { willReadFrequently: true });
 const zstate = new Map();
 const pending = [];
+let remotePlates = null;
 let lastZoneT = 0;
 let drawing = null;
 
@@ -193,7 +218,7 @@ function applyWeight(p, w, rd) {
   const fresh = p.weight === w && Date.now() - p.weightT < 600000;
   act({ op: 'weight', pid: p.id, v: w, src: rd.kind });
   if (rd.kind === 'snap' && rd.zid && zstate.get(rd.zid)) zstate.get(rd.zid).holder = p.id;
-  if (!fresh) toast(p.name + ' · ' + fmtWeight(w, session.d.unit) + (rd.kind === 'stack' ? ' on the stack' : ' from the stand'));
+  if (!fresh) toast(p.name + ' · ' + fmtWeight(w, session.d.unit) + (rd.kind === 'stack' ? ' on the stack' : rd.kind === 'plates' ? ' on the plates' : ' from the stand'));
 }
 
 function assignReading(rd, t) {
@@ -245,6 +270,11 @@ function readZones(t) {
         const w = stackWeight(z, res.f);
         if (w != null && (w !== st.w || t - st.sentT > 15)) { st.w = w; st.sentT = t; emitReading(z, w, t); }
       }
+    } else if (z.kind === 'plates') {
+      const res = st.reader.push(t, zoneGray(z, SNAP_N, SNAP_N), z.ex || []);
+      st.res = res;
+      if (res.changed) st.w = res.label;
+      if (AUX && typeof st.w === 'number' && (res.changed || t - st.sentT > 10)) { st.sentT = t; emitReading(z, st.w, t); }
     } else {
       const reach = Math.max(z.w * aspect, z.h) * 0.9 + 0.06;
       for (const v of view) {
@@ -444,9 +474,10 @@ function process(nowMs) {
 const BONES = [[11, 12], [11, 13], [13, 15], [12, 14], [14, 16], [11, 23], [12, 24], [23, 24], [23, 25], [25, 27], [24, 26], [26, 28]];
 
 function draw() {
-  const W = video.videoWidth;
-  const H = video.videoHeight;
-  if (!W) return;
+  if (!video.videoWidth) return;
+  const fit = Math.min(1, 1920 / Math.max(video.videoWidth, video.videoHeight));
+  const W = Math.round(video.videoWidth * fit);
+  const H = Math.round(video.videoHeight * fit);
   if (overlay.width !== W || overlay.height !== H) { overlay.width = W; overlay.height = H; }
   ctx.clearRect(0, 0, W, H);
   const k = Math.max(W, H) / 640;
@@ -460,7 +491,7 @@ function draw() {
     const st = zstate.get(z.id);
     let label = z.name;
     if (st && st.w !== undefined && st.w !== null) label += '  ' + fmtWeight(st.w, session.d.unit);
-    else if (st && st.w === null) label += '  docked';
+    else if (st && st.w === null && z.kind === 'snap') label += '  docked';
     if (st && st.res && st.res.active && z.kind === 'stack') {
       ctx.fillStyle = '#C5613F';
       if (st.res.f) ctx.fillRect(z.x * W, (z.y + z.h * st.res.f) * H - k, z.w * W, 2 * k);
@@ -574,9 +605,15 @@ function loop(nowMs) {
     try { process(nowMs); } catch (e) { $('status').textContent = String(e.message || e).slice(0, 60); }
     draw();
     drawChips();
-    if (frameN % 15 === 0) setStatus();
+    if (frameN % 15 === 0) { setStatus(); easeCamera(nowMs); }
   }
   schedule();
+}
+function easeCamera(nowMs) {
+  if (!camTrack || session.d.cfg.res === 'std' || nowMs - camT0 < 20000 || !(fps > 0) || fps >= 8) return;
+  session.d.cfg.res = 'std';
+  session.save();
+  camTrack.applyConstraints({ width: { ideal: 1920 }, height: { ideal: 1080 } }).then(() => toast('Camera dropped to 1080p to keep up'), () => toast('Camera is slow. Reload the page to use 1080p'));
 }
 function schedule() {
   if (video.requestVideoFrameCallback) video.requestVideoFrameCallback((now) => loop(now));
@@ -592,8 +629,10 @@ async function start() {
       video.src = q.get('src');
       video.loop = !!q.get('loop');
     } else {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: session.d.cfg.facing }, width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30 } } });
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: session.d.cfg.facing }, width: { ideal: session.d.cfg.res === 'std' ? 1920 : 3840 }, height: { ideal: session.d.cfg.res === 'std' ? 1080 : 2160 }, frameRate: { ideal: 30 } } });
       video.srcObject = stream;
+      camTrack = stream.getVideoTracks()[0] || null;
+      camT0 = performance.now();
     }
     if (!AUX) {
       msg.textContent = 'Loading the pose model';
@@ -632,7 +671,7 @@ function startDraw(kind, zid) {
   if (openSheet) openSheet.close();
   drawing = { kind, zid: zid || null, a: null, rect: null };
   overlay.style.touchAction = 'none';
-  $('hint').textContent = kind === 'stack' ? 'Drag a box around the whole weight stack, top plate to bottom plate' : 'Drag a box around the dumbbell stand';
+  $('hint').textContent = kind === 'stack' ? 'Drag a box around the whole weight stack, top plate to bottom plate' : kind === 'plates' ? 'Drag a box around the plates on the machine' : 'Drag a box around the dumbbell stand';
   $('hint').style.display = 'block';
 }
 overlay.addEventListener('pointerdown', (e) => {
@@ -659,7 +698,7 @@ overlay.addEventListener('pointerup', () => {
   let z = d.zid ? session.d.zones.find((x) => x.id === d.zid) : null;
   if (z) Object.assign(z, d.rect);
   else {
-    z = { id: 'z' + Math.random().toString(36).slice(2, 8), kind: d.kind, name: d.kind === 'stack' ? 'Stack' : 'Dumbbells', ...d.rect, plates: 0, first: 0, step: 10, cal: [], ex: [] };
+    z = { id: 'z' + Math.random().toString(36).slice(2, 8), kind: d.kind, name: d.kind === 'stack' ? 'Stack' : d.kind === 'plates' ? 'Leg press' : 'Dumbbells', ...d.rect, plates: 0, first: 0, step: 10, cal: [], ex: [] };
     session.d.zones.push(z);
   }
   zstate.delete(z.id);
@@ -779,6 +818,7 @@ function setupSheet() {
     opt('Most people in view', [1, 2, 3, 4, 5, 6].map((n) => ({ value: n, label: String(n) })), 'numPoses', true);
     opt('Pose model', [{ value: 'lite', label: 'Fast' }, { value: 'full', label: 'Accurate' }], 'model', true);
     opt('Camera', [{ value: 'environment', label: 'Back' }, { value: 'user', label: 'Front' }], 'facing', true);
+    opt('Camera detail', [{ value: 'high', label: '4K zoom' }, { value: 'std', label: '1080p' }], 'res', true);
     opt('Fewest reps that count as a set', [1, 2, 3].map((n) => ({ value: n, label: String(n) })), 'minReps', false);
     opt('Seconds of rest that end a set', [5, 7, 10, 15].map((n) => ({ value: n, label: String(n) })), 'restGap', false);
     body.append(h('div', { class: 'label' }, 'Unit'), bubbles([{ value: 'lb', label: 'lb' }, { value: 'kg', label: 'kg' }], session.d.unit, (u) => { act({ op: 'unit', unit: u }); api.redraw(); }));
@@ -801,15 +841,16 @@ function setupSheet() {
 
 function zonesSheet() {
   open('Weights', (body, api) => {
-    body.append(h('div', { class: 'sub', style: 'margin-bottom:10px' }, 'Mark where the weight shows in this camera. A weight stack is read by how many plates move. Adjustable dumbbells are read by what is left in the stand once they are picked up.'));
+    body.append(h('div', { class: 'sub', style: 'margin-bottom:10px' }, 'Mark where the weight shows in this camera. Each box is read from a zoomed crop of the picture. A weight stack is read by how many plates move. Adjustable dumbbells are read by what is left in the stand once they are picked up. A plate-loaded machine is read by how its plates look.'));
     for (const z of session.d.zones) {
       const st = zstate.get(z.id);
       const now = st && st.w !== undefined && st.w !== null ? fmtWeight(st.w, session.d.unit) : (st && st.w === null ? 'docked' : 'no reading yet');
-      body.append(h('button', { class: 'btn ghost', style: 'width:100%;margin-bottom:8px;text-align:left', onclick: () => zoneSheet(z.id) }, z.name + ' · ' + (z.kind === 'stack' ? 'stack' : 'dumbbell stand') + ' · ' + now));
+      body.append(h('button', { class: 'btn ghost', style: 'width:100%;margin-bottom:8px;text-align:left', onclick: () => zoneSheet(z.id) }, z.name + ' · ' + (z.kind === 'stack' ? 'stack' : z.kind === 'plates' ? 'plates' : 'dumbbell stand') + ' · ' + now));
     }
     body.append(h('div', { class: 'row', style: 'margin-top:8px' },
       h('button', { class: 'btn grow', onclick: () => startDraw('stack') }, 'Add a weight stack'),
       h('button', { class: 'btn grow', onclick: () => startDraw('snap') }, 'Add a dumbbell stand')));
+    body.append(h('button', { class: 'btn', style: 'width:100%;margin-top:8px', onclick: () => startDraw('plates') }, 'Add a plate-loaded machine'));
     if (!AUX) {
       const u = new URL('./watch.html', location.href);
       u.search = '?aux=1&room=' + session.d.room;
@@ -847,7 +888,9 @@ function zoneSheet(zid) {
     name.addEventListener('change', () => { if (name.value.trim()) { z.name = name.value.trim(); session.save(); } });
     body.append(h('div', { class: 'label' }, 'Name'), name);
     const now = h('div', { class: 'linkbox', style: 'margin-top:12px' }, '');
-    body.append(now);
+    const zoom = h('canvas', { class: 'zoomview' });
+    const zoomNote = h('div', { class: 'sub', style: 'margin-top:4px' }, '');
+    body.append(now, zoom, zoomNote);
     let teach = null;
     if (z.kind === 'stack') {
       body.append(h('div', { class: 'row' },
@@ -866,6 +909,31 @@ function zoneSheet(zid) {
       } }, 'The last lift was this weight'));
       if (z.cal && z.cal.length) {
         body.append(h('div', { class: 'label' }, 'Saved lifts (tap to remove)'), bubbles(z.cal.map((c) => ({ value: c.w, label: fmtWeight(c.w, unit) + ' at ' + Math.round(c.f * 100) + '%' })), null, (w) => { z.cal = z.cal.filter((c) => c.w !== w); session.save(); api.redraw(); }));
+      }
+    } else if (z.kind === 'plates') {
+      body.append(h('div', { class: 'label' }, 'Teach once per loading: load the machine, step out of the box, enter the total it counts as, then save. Save the empty machine too, as 0 or as the sled weight.'));
+      const add = (w) => {
+        if (!video.videoWidth) { toast('Start the camera first'); return; }
+        z.ex = z.ex || [];
+        z.ex.push({ w, v: snapVector(zoneGray(z, SNAP_N, SNAP_N)) });
+        session.save();
+        st.reader = new SnapReader();
+        st.w = undefined;
+        api.redraw();
+      };
+      body.append(weightStepper(null, unit, (v) => { teach = v; }));
+      body.append(h('button', { class: 'btn', style: 'width:100%;margin-top:8px', onclick: () => { if (!(teach >= 0) || teach === null) { toast('Enter the weight first'); return; } add(teach); } }, 'The machine is loaded with this right now'));
+      const counts = {};
+      for (const e of z.ex || []) counts[String(e.w)] = (counts[String(e.w)] || 0) + 1;
+      const keys = Object.keys(counts).sort((a, b) => Number(a) - Number(b));
+      if (keys.length) {
+        body.append(h('div', { class: 'label' }, 'Taught loadings (tap to remove)'), bubbles(keys.map((k) => ({ value: k, label: fmtWeight(Number(k), unit) + (counts[k] > 1 ? ' ×' + counts[k] : '') })), null, (k) => {
+          z.ex = z.ex.filter((e) => String(e.w) !== k);
+          session.save();
+          st.reader = new SnapReader();
+          st.w = undefined;
+          api.redraw();
+        }));
       }
     } else {
       body.append(h('div', { class: 'label' }, 'Teach once per weight: set the dumbbells to a weight, lift them out, step out of the box, then save. Also save what the stand looks like with the dumbbells docked.'));
@@ -914,9 +982,20 @@ function zoneSheet(zid) {
         const c = snapClassify(z.ex || [], snapVector(zoneGray(z, SNAP_N, SNAP_N)));
         if (!(z.ex || []).length) text = 'Nothing taught yet';
         else if (c.label === undefined) text = 'Not sure what this is (best match ' + Math.round(c.score * 100) + '%)';
+        else if (z.kind === 'plates') text = 'Looks like ' + fmtWeight(c.label, unit) + ' is loaded (' + Math.round(c.score * 100) + '% match)';
         else text = (c.label === null ? 'Looks docked' : 'Looks like ' + fmtWeight(c.label, unit) + ' is out') + ' (' + Math.round(c.score * 100) + '% match)';
       }
       now.textContent = text;
+      if (video.videoWidth) {
+        const sw = Math.max(1, Math.round(z.w * video.videoWidth));
+        const sh = Math.max(1, Math.round(z.h * video.videoHeight));
+        const k = Math.min(360 / sw, 300 / sh);
+        const cw = Math.max(1, Math.round(sw * k));
+        const ch = Math.max(1, Math.round(sh * k));
+        if (zoom.width !== cw || zoom.height !== ch) { zoom.width = cw; zoom.height = ch; }
+        zoom.getContext('2d').drawImage(video, z.x * video.videoWidth, z.y * video.videoHeight, sw, sh, 0, 0, cw, ch);
+        zoomNote.textContent = 'What the reader sees: ' + sw + ' × ' + sh + ' pixels of a ' + video.videoWidth + ' × ' + video.videoHeight + ' picture';
+      }
       setTimeout(tick, 500);
     };
     tick();

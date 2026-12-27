@@ -1,6 +1,6 @@
 import { DEFAULT_MOVES, DEFAULTS, PLAN, planDay, nextDay } from './engine.js';
 
-const PLAN_V = 3;
+const PLAN_V = 4;
 
 export function dayStart(ms) {
   const d = new Date(ms);
@@ -27,7 +27,7 @@ export function freshData() {
     dayStart: 0,
     planV: PLAN_V,
     moves: DEFAULT_MOVES.map((m) => ({ ...m })),
-    cfg: { ...DEFAULTS, numPoses: 4, model: 'lite', facing: 'environment', maxFps: 20 }
+    cfg: { ...DEFAULTS, numPoses: 4, model: 'lite', facing: 'environment', maxFps: 20, res: 'high' }
   };
 }
 
@@ -153,8 +153,8 @@ export class Session {
     const p = cmd.pid ? this.person(cmd.pid) : null;
     if (cmd.op === 'weight' && p) {
       const v = Number(cmd.v);
-      if (cmd.src !== 'stack' && cmd.src !== 'snap') return false;
-      if (!(v > 0 && v < 2000)) return false;
+      if (cmd.src !== 'stack' && cmd.src !== 'snap' && cmd.src !== 'plates') return false;
+      if (!(v < 2000 && (v > 0 || (v === 0 && cmd.src === 'plates')))) return false;
       p.weight = v;
       p.weightT = now;
       p.weightSrc = cmd.src;

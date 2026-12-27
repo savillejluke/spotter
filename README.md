@@ -1,4 +1,4 @@
-# Spotter v0.4
+# Spotter v0.5
 
 Live gym set tracker. One phone is the camera. Everyone else opens a link.
 
@@ -29,7 +29,11 @@ Weight stack: tap the dumbbell button, Add a weight stack, and drag a box from t
 
 Adjustable dumbbells: Add a dumbbell stand and drag a box around the stand. What is left behind in the stand is different for every setting. Teach it once per weight: set the dumbbells, lift them out, step out of the box, save. Also save the docked look. After that, picking the dumbbells up reads the weight and gives it to the person whose hands were at the stand.
 
-If the weights are not in the main camera's view, open the second camera link on another phone and aim it at the stack or the stand.
+Leg press and other plate-loaded machines: Add a plate-loaded machine and drag a box around the plates. Teach it once per loading: load it, step out of the box, enter the total, save. Save the empty machine too. Whoever does a leg press or a calf raise on it gets the weight that is on it right then.
+
+Zoom: the camera opens at 4K and every box is read from its own crop of that picture, so one phone can cover the lifters and the weights at once. Each zone's sheet shows the zoomed crop and how many pixels it has. If the phone can't hold 8 frames a second at 4K it drops to 1080p by itself.
+
+If the weights are not in the main camera's view, open the second camera link on another phone and aim it at the stack, the stand or the plates.
 
 A set whose weight no reader saw shows `?` on the board. There is no way to type one in.
 

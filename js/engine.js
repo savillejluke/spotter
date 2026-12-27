@@ -1,4 +1,4 @@
-export const VERSION = '0.4';
+export const VERSION = '0.5';
 
 export const DEFAULT_MOVES = [
   { key: 'incline_db', name: 'Incline dumbbell press', joint: 'elbow', eq: 'db', reach: 'high', raw: ['incline', 'bench', 'ohp', 'pulldown', 'row', 'pushup'] },
@@ -16,10 +16,10 @@ export const DEFAULT_MOVES = [
   { key: 'db_curl', name: 'Dumbbell curl', joint: 'elbow', eq: 'db', start: 'straight', reach: 'low', raw: ['curl', 'pushdown'] },
   { key: 'pushdown', name: 'Triceps pushdown', joint: 'elbow', eq: 'stack', start: 'bent', reach: 'low', raw: ['pushdown', 'curl', 'dip'] },
   { key: 'oh_triext', name: 'Overhead cable triceps extension', joint: 'elbow', eq: 'stack', reach: 'high', raw: ['triext', 'ohp', 'pulldown'] },
-  { key: 'leg_press', name: 'Leg press', joint: 'knee', eq: 'other', raw: ['legpress', 'squat', 'lunge', 'legext'] },
+  { key: 'leg_press', name: 'Leg press', joint: 'knee', eq: 'plates', raw: ['legpress', 'squat', 'lunge', 'legext'] },
   { key: 'leg_ext', name: 'Leg extension', joint: 'knee', eq: 'stack', raw: ['legext', 'hamcurl', 'legpress'] },
   { key: 'ham_curl', name: 'Standing hamstring curl', joint: 'knee', eq: 'stack', raw: ['hamcurl', 'legext', 'lunge'] },
-  { key: 'calf_press', name: 'Calf raise on leg press', joint: 'ankle', eq: 'other', raw: ['calf'] }
+  { key: 'calf_press', name: 'Calf raise on leg press', joint: 'ankle', eq: 'plates', raw: ['calf'] }
 ];
 
 export const PLAN = [

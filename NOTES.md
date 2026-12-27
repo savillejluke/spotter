@@ -16,6 +16,8 @@
 - Colors and look follow Opie's app design rules.
 
 ## Why things are the way they are
+- A plate zone is not handed out by who stands near it. The machine's current loading goes to whoever does a movement marked `eq: 'plates'`, at every rep, because the lifter sits in the machine and usually hides nothing but is never near the plates with their hands when the set starts.
+- The overlay canvas is capped at 1920 on its long side. At 4K it would clear and redraw 8 million pixels a frame.
 - Rep counters run on eight signals per joint family (left and right, 2D image angle and 3D world angle) because a curl seen from the front barely changes the 3D elbow angle MediaPipe reports, and a squat seen from the front barely changes the 2D knee angle.
 - One signal leads per joint (`Lifter.lead`). Without that, two signals locked to opposite phases counted every pull-up twice.
 - A different joint has to produce two reps before it replaces the current set. One stray rep used to wipe out a real set, and once made a live count go backwards from 4 to 2.
@@ -62,6 +64,17 @@
 - The camera page loads and the status dot reads Online, so at least one of the three public brokers is reachable from his phone.
 - Start camera brings up Chrome's camera permission box. That box does not accept automated taps, so the camera, GPU frame rate and face speed on the phone are still untested.
 
+## Bug fixes
+- Dec 16: a reader weight back-filled the last set with no weight however old that set was, so a stack reading on the next machine would have landed on a leg press set. Root cause: the back-fill was written for typed weights and had no time limit. Now only sets that ended under 10 seconds ago.
+- Dec 27: the stack reader locked the first stable reading of a lift. On the pushdown clip one run in four under load locked 50 lb instead of 80, and a version that waited 2.5 seconds locked 90 in two runs of three. Root cause: early frames see only part of the travel and late frames see the lifter move through the box, and whichever came first won. Now every stable reading in a lift votes, the lock follows the leading group once it is 5 votes ahead, and the votes clear after 3 seconds of stillness. Five loaded runs of five read 80 after the change.
+- Dec 27: a second camera sent its plate reading only when it changed, so a main camera that joined later never got it. It now resends every 10 seconds.
+
+## Verified (Dec 27, v0.5, plates and zoom, headless Chromium)
+- `test/plates-e2e.mjs`: plates drawn onto a squat clip, box drawn and three loadings taught through the real page. The zone read 0, 180 and 360 lb within about 2 seconds of each change and the set logged as Leg press 360 × 18.
+- `test/plates-aux-e2e.mjs`: a second camera read the same drawn plates and the main camera's lifter got 0, 180 and 360 lb, set logged as Leg press 360 × 10.
+- The zone sheet shows the zoomed crop and its pixel size.
+- Not verified: real plates on a real leg press, 4K on the phone (frame rate, heat, whether Chrome grants 3840 × 2160), the drop to 1080p, and how many pixels each weight gets from Opie's camera spot.
+
 ## Verified (Dec 16, v0.4, no manual logging)
 - `test/nomanual.mjs`: the board has no input and no button besides People and Feed, set pills are plain text, the camera's person sheet has no weight or movement control, the set sheet only has Who and Delete, and `weight` without a reader source, `set` with reps, weight or movement, and `lock` are all refused by `Session.apply`.
 - Commands from a board are no longer applied by the camera. The only remote command left is `reading` from a second camera.
@@ -95,5 +108,6 @@
 - Face memory speed on a phone. It took 250 ms a look on software rendering here.
 
 ## Next
-- Barbells and plate-loaded machines (leg press, calf raise on leg press) have no reader yet. Their sets log with no weight and show `?`.
+- Barbells have no reader. The plate reader needs every loading taught once; counting plates from two taught loadings would cut that down.
+- Reading the printed number on a dumbbell dial or a stack pin. Nothing reads digits yet; every reader works from position or overall look.
 - A stack that is moving could settle curl versus pushdown. The engine called the pushdown clip a curl.
